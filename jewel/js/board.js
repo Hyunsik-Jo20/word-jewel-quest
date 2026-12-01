@@ -628,7 +628,7 @@ class GameBoard {
         return Array.from(matchedTiles);
     }
 
-    // 타겟 단어 완성 여부 검사 (가로 또는 세로 연속 배열)
+    // 타겟 단어 완성 여부 검사 (가로·세로·대각선 연속 배열)
     // 아직 완성되지 않은 목표 단어들(CAT, DOG 등) 중 보드 위에 완성된 단어가 있는지 검사
     checkTargetWordOnBoard() {
         const remainingWords = this.allWords.filter(w => !this.completedWords.includes(w));
@@ -676,6 +676,26 @@ class GameBoard {
                     }
                     if (match) {
                         return { found: true, word: target, direction: 'vertical', tiles };
+                    }
+                }
+            }
+
+            // 대각선 검사 (왼쪽 → 오른쪽으로 읽음): ↘ 왼쪽 위에서 오른쪽 아래, ↗ 왼쪽 아래에서 오른쪽 위
+            for (const [dr, name] of [[1, 'diagonal-down'], [-1, 'diagonal-up']]) {
+                for (let r = 0; r < this.size; r++) {
+                    const endR = r + dr * (len - 1);
+                    if (endR < 0 || endR >= this.size) continue;
+                    for (let c = 0; c <= this.size - len; c++) {
+                        let match = true;
+                        const tiles = [];
+                        for (let i = 0; i < len; i++) {
+                            const tile = this.grid[r + dr * i][c + i];
+                            if (tile.letter !== target[i]) { match = false; break; }
+                            tiles.push(tile);
+                        }
+                        if (match) {
+                            return { found: true, word: target, direction: name, tiles };
+                        }
                     }
                 }
             }

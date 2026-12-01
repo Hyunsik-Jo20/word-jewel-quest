@@ -76,7 +76,7 @@ const DEFAULT_PRESETS = [
         words: ['ANT'],
         meanings: { 'ANT': '개미 🐜' },
         dummyLetters: ['O', 'P'],
-        description: '1~2번만 블록을 바꿔서 가로 또는 세로로 ANT를 연결해보세요!',
+        description: '1~2번만 블록을 바꿔서 가로·세로·대각선으로 ANT를 연결해보세요!',
         gridSize: 6,
         targetSwapDistance: 1,
         timeLimit: 60

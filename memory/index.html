@@ -212,14 +212,14 @@ a{color:inherit}
 .card.pic{--c:var(--c-pic);--fg:var(--ink)}
 .card .inner{position:relative;width:100%;height:100%}
 .card.flip .inner{animation:flip 240ms ease}
-.face{position:absolute;inset:0;border:3px solid #0d0b14;border-radius:8px;box-shadow:4px 4px 0 #0d0b14;display:flex;align-items:center;justify-content:center;transition:visibility 0s linear 120ms}
+.face{position:absolute;inset:0;border:0;border-radius:16px;box-shadow:0 5px 0 rgba(31,37,71,.22);display:flex;align-items:center;justify-content:center;transition:visibility 0s linear 120ms}
 .back{background:radial-gradient(rgba(255,253,247,.32) 1.4px,transparent 1.8px) 0 0/9px 9px,var(--c);color:var(--fg)}
 .back .dot{font-size:calc(var(--cw) * .2)}
 .back .kb{font:400 calc(var(--cw) * .34)/1 var(--f-title)}
 .back .i{width:42%;height:auto;stroke-width:2.2}
 .back::after{content:"";position:absolute;left:10%;right:10%;top:5px;height:22%;border-radius:999px;background:rgba(255,255,255,.22)}
 .front{visibility:hidden;background:var(--paper-2);color:var(--ink);font:700 calc(var(--cw) * var(--fs,.3))/1.15 var(--f-body);padding:8%;text-align:center;overflow:hidden}
-.front::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--c);border-bottom:2px solid #0d0b14;border-radius:5px 5px 0 0}
+.front::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--c);border-radius:16px 16px 0 0}
 .card.up .front{visibility:visible}
 .card.up .back{visibility:hidden}
 .front img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
@@ -231,6 +231,9 @@ a{color:inherit}
 .card.wrong .front::after{background:var(--red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23141414' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center/16px no-repeat}
 .card .front{overflow:visible}
 .card.gone{opacity:0;transform:scale(.5);pointer-events:none}
+.card.star{--c:var(--yellow);--fg:var(--ink)}
+.card.star .back .emo{font-size:calc(var(--cw) * .42)}
+.card.star .front{font:700 calc(var(--cw) * .2)/1 var(--f-title);color:var(--ink)}
 .card.reveal .front{opacity:.85}
 
 /* 알림 */
@@ -495,13 +498,21 @@ const WORDS = window.WORDS || {};
 const CONFIG = window.CONFIG || {};
 const RECORD_URL = String(CONFIG.RECORD_URL || '').trim();
 const BONUS_SEC = 2; // 한 세트를 맞힐 때마다 늘어나는 시간(초)
-// n: 단어 수, t: 제한 시간(초), preview: 시작 전에 카드를 모두 보여 주는 시간(초)
-const LEVELS = { 1:{n:2,t:60}, 2:{n:3,t:90}, 3:{n:4,t:120}, 4:{n:5,t:150,preview:3}, 5:{n:6,t:180,preview:4} };
+// n: 단어 수(단어 1개 = 영어·한글·그림 카드 3장), grid: 배열(3×2 … 5×5), t: 제한 시간(초, 단어당 약 25초)
+// preview: 시작 전에 카드를 모두 보여 주는 시간(초), star: 가운데 보너스 별 카드(5×5는 25칸이라 1칸이 남음)
+const LEVELS = {
+  1:{n:2, grid:[3,2], t:50},
+  2:{n:3, grid:[3,3], t:75},
+  3:{n:4, grid:[3,4], t:100},
+  4:{n:5, grid:[3,5], t:125, preview:3},
+  5:{n:8, grid:[5,5], t:200, preview:4, star:true}
+};
+const STAR_SEC = 5, STAR_PT = 20; // 보너스 별 카드: 시간 +5초, 점수 +20
 const SEMS = ['3-1','3-2','4-1','4-2'];
 const SEM_COLOR = { '3-1':'yellow', '3-2':'cobalt', '4-1':'red', '4-2':'night' };
 const TYPES = ['en','ko','pic'];
 const LABEL = { en:'영어', ko:'한글', pic:'그림' };
-const COLOR_NAME = { en:'파랑', ko:'노랑', pic:'빨강' };
+const COLOR_NAME = { en:'보라', ko:'노랑', pic:'분홍' }; // Clay 테마 카드 색
 const EXTS = ['png','jpg','jpeg','webp','gif'];
 const KEY = 'wordcard-game-v1';
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -825,7 +836,7 @@ function renderLevels() {
     const b = el('button', 'lv' + (open ? '' : ' is-locked')); b.type = 'button';
     const info = el('span', 'lv__info'), t = el('span', 'lv__t', '레벨 ' + l);
     if (done) t.appendChild(icon('i-check'));
-    info.append(t, el('span', 'lv__d', '단어 ' + cfg.n + '개 · ' + (PRACTICE ? '시간 제한 없음' : cfg.t + '초')));
+    info.append(t, el('span', 'lv__d', cfg.grid.join('×') + ' 배열 · 단어 ' + cfg.n + '개 · ' + (PRACTICE ? '시간 제한 없음' : cfg.t + '초')));
     const best = el('span', 'lv__best');
     if (p.best[l]) { best.appendChild(icon('i-star', 'i--star')); best.appendChild(el('span', 'num', String(p.best[l]))); }
     else if (!open) best.appendChild(icon('i-lock'));
@@ -964,7 +975,9 @@ function buildBoard() {
   const board = $('#board'); board.innerHTML = '';
   const all = [];
   st.words.forEach(w => TYPES.forEach(type => all.push(makeCard(w, type))));
-  shuffle(all).forEach(c => board.appendChild(c));
+  const cards = shuffle(all);
+  if (LEVELS[st.level].star) cards.splice(Math.floor(cards.length / 2), 0, makeStarCard()); // 5×5 가운데 칸
+  cards.forEach(c => board.appendChild(c));
 }
 
 /* 위쪽 안내: 아직 골라야 하는 카드 색 (색 + 아이콘 + 문장) */
@@ -976,7 +989,7 @@ function updateGuide(msg, kind) {
   if (msg) { $('#guide-msg').textContent = msg; return; }
   const left = TYPES.filter(t => !st.sel[t]);
   $('#guide-msg').textContent = left.length === 3
-    ? '파랑·노랑·빨강 카드를 한 장씩 뒤집어 같은 단어를 찾아요'
+    ? '보라·노랑·분홍 카드를 한 장씩 뒤집어 같은 단어를 찾아요'
     : left.length === 0 ? '3장을 모두 골랐어요!'
     : '다음: ' + left.map(t => COLOR_NAME[t] + '(' + LABEL[t] + ')').join(', ') + ' 카드를 골라요';
 }
@@ -994,6 +1007,26 @@ function makeCard(w, type) {
   inner.append(back, front); b.appendChild(inner);
   b.addEventListener('click', () => onCard(b));
   return b;
+}
+function makeStarCard() {
+  const b = el('button', 'card star'); b.type = 'button'; b.dataset.type = 'star';
+  b.setAttribute('aria-label', '보너스 별 카드');
+  const inner = el('div', 'inner'), back = el('div', 'face back'), front = el('div', 'face front');
+  back.appendChild(el('span', 'emo', '⭐'));
+  front.appendChild(el('span', 'star-txt', '+' + STAR_SEC + '초'));
+  inner.append(back, front); b.appendChild(inner);
+  b.addEventListener('click', () => onStar(b));
+  return b;
+}
+function onStar(card) {
+  if (st.locked || st.over || card.classList.contains('gone')) return;
+  setUp(card, true); sfx('match');
+  st.score += STAR_PT;
+  if (!PRACTICE) st.time += STAR_SEC;
+  updateHud();
+  floatText('+' + STAR_PT + (PRACTICE ? '' : ' +' + STAR_SEC + 'S'), card);
+  toast('보너스 별! ⭐', 1100);
+  setTimeout(() => card.classList.add('gone'), 700);
 }
 function setUp(card, on) {
   card.classList.toggle('up', on);
@@ -1121,21 +1154,21 @@ $('#quit').addEventListener('click', () => {
 /* 화면 크기에 맞춰 카드 크기 계산 */
 function layout() {
   if (!isActive('s-game') || !st.words.length) return;
-  const board = $('#board'), n = st.words.length * 3; // 전체 카드 수
-  const W = board.clientWidth, H = board.clientHeight;
+  const board = $('#board'), cfg = LEVELS[st.level], n = st.words.length * 3 + (cfg.star ? 1 : 0); // 전체 카드 수
+  const host = board.parentElement, cs = getComputedStyle(host);
+  const W = Math.min(board.clientWidth, host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), H = board.clientHeight;
   // 한 판에 섞인 카드 전체를 격자로 놓고, 열 수를 바꿔 가며 가장 큰 카드 크기를 고름
   const gap = 12;
   let best = { w:0, per:1 };
-  for (let rows = 1; rows <= n; rows++) {
-    const per = Math.ceil(n / rows);
-    if (rows > 1 && per === Math.ceil(n / (rows - 1))) continue;
+  const big = Math.max(...cfg.grid), small = Math.min(...cfg.grid);
+  for (const per of [big, small]) {                         // 넓은 화면은 big열, 세로 화면은 small열
     const lines = Math.ceil(n / per);
     const byW = (W - 6 - gap * (per - 1)) / per;           // 6: 카드 그림자 자리
     const byH = ((H - 6 - gap * (lines - 1)) / lines) / 1.25;
     const w = Math.floor(Math.min(byW, byH, 190));
     if (w > best.w) best = { w, per };
   }
-  board.style.setProperty('--cw', Math.max(44, best.w) + 'px');
+  board.style.setProperty('--cw', Math.max(36, best.w) + 'px');
   board.style.setProperty('--per', best.per);
 }
 window.addEventListener('resize', layout);
