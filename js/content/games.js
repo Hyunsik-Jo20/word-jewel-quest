@@ -5,7 +5,7 @@ export const GAMES = [
   { id: 'memory', no: '01', label: '01 MEMORY', name: '카드 뒤집기', skill: '읽기', color: 'yellow', exe: 'MEMORY.EXE',
     record: 'time', soon: '지금 바로 카드 뒤집기를 시작해보세요!', url: 'memory/index.html',
     desc: '영어·한글·그림 카드 세 장을 뒤집어 같은 단어의 짝을 찾아요.',
-    steps: ['처음 2초 동안 모든 카드를 보여 줘요. 위치를 기억한 뒤 한 장씩 뒤집어요.', '세 장이 같은 단어면 성공! 5단계 가운데 별 카드는 보너스예요.', '3×2부터 5×5까지 5단계. 빠를수록 점수가 높아요.'] },
+    steps: ['처음 2초(카드가 많은 4·5단계는 3·4초) 동안 모든 카드를 보여 줘요. 위치를 기억한 뒤 한 장씩 뒤집어요.', '세 장이 같은 단어면 성공! 5단계 가운데 별 카드는 보너스예요.', '3×2부터 5×5까지 5단계. 빠를수록 점수가 높아요.'] },
   { id: 'jewel', no: '02', label: '02 JEWEL', name: '보석 게임', skill: '단어', color: 'night', exe: 'JEWEL.EXE',
     record: 'score', soon: '지금 바로 보석을 맞춰 단어를 완성해보세요!', url: 'jewel/index.html',
     desc: '같은 보석을 3개 이상 이어 터뜨리고, 보석 속 영어 단어를 모아요.',
