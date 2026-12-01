@@ -30,9 +30,33 @@ const GEM_COLORS = {
     '?': { bg: 'linear-gradient(135deg, #ff007f, #7928ca, #00d4ff)', border: '#ffffff', shadow: 'rgba(255, 0, 128, 0.8)', name: 'Magic Joker' }
 };
 
+// Clay 파스텔 테마: 한 판에 나오는 글자마다 서로 확실히 다른 점토 색을 붙여 준다.
+// (보드를 만들 때 글자 풀 순서대로 12색을 나눠 주므로, 같은 판에서 색이 겹치지 않는다)
+const CLAY_PALETTE = [
+    ['#ff5fa2', '#d93d80'], ['#14b8a6', '#0f8f81'], ['#7c5cff', '#5a3ed9'], ['#ff8a3d', '#d9661a'],
+    ['#38a3f5', '#1e7dc9'], ['#2fbf5b', '#1e9443'], ['#e9a517', '#b97f08'], ['#f2545b', '#c7373e'],
+    ['#b07cf0', '#8a55cf'], ['#4561e8', '#2d45bf'], ['#c77d4f', '#9e5c32'], ['#d94bc8', '#ad2f9e']
+];
+let clayLetterMap = {};
+function setGemPalette(letters) {
+    clayLetterMap = {};
+    letters.filter(l => l !== '?').forEach((l, i) => { clayLetterMap[l] = CLAY_PALETTE[i % CLAY_PALETTE.length]; });
+}
 function getGemStyle(letter) {
     const l = (letter || 'A').toUpperCase();
-    return GEM_COLORS[l] || { bg: 'linear-gradient(135deg, #4b6cb7, #182848)', border: '#283e6b', shadow: 'rgba(75, 108, 183, 0.5)', name: 'Gem' };
+    if (l === '?') return { bg: 'linear-gradient(135deg, #ff9ac8, #b79bff 50%, #7fe3f5)', border: '#9b7be8', shadow: 'rgba(155, 123, 232, 0.45)', name: 'Magic Joker' };
+    let pair = clayLetterMap[l];
+    if (!pair) {
+        const i = l.charCodeAt(0) - 65;
+        pair = CLAY_PALETTE[((i % CLAY_PALETTE.length) + CLAY_PALETTE.length) % CLAY_PALETTE.length];
+    }
+    const [base, dark] = pair;
+    return {
+        bg: `linear-gradient(180deg, color-mix(in srgb, ${base} 70%, #fff) 0%, ${base} 55%)`,
+        border: dark,
+        shadow: base + '55',
+        name: 'Clay ' + l
+    };
 }
 
 class GameBoard {
@@ -70,6 +94,7 @@ class GameBoard {
 
         // 풀(Alphabet Pool): 목표 단어 알파벳 + 더미 알파벳
         this.pool = this.computeLetterPool();
+        setGemPalette(this.pool); // 이 판의 글자마다 다른 점토 색
 
         this.grid = []; // 2D array [row][col]
         this.selectedTile = null;

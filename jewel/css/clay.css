@@ -1,0 +1,167 @@
+/* ===== Word Jewel Quest · Clay 파스텔 테마 =====
+   포털(css/clay-theme.css)과 같은 색·글꼴·모양. style.css 뒤에 불러와 어두운 테마를 덮어쓴다. */
+@import url('https://fonts.googleapis.com/css2?family=Jua&family=Fredoka:wght@500;600;700&family=Noto+Sans+KR:wght@500;700;900&display=swap');
+
+:root {
+    --clay-bg: #fff7ee;
+    --clay-card: #ffffff;
+    --clay-tint: #f1eafd;
+    --clay-line: #e7e2f3;
+    --clay-ink: #1f2547;
+    --clay-ink-2: #4b5175;
+    --clay-pink: #ff5fa2;   --clay-pink-d: #d93d80;
+    --clay-teal: #14b8a6;   --clay-teal-d: #0f8f81;
+    --clay-purple: #7c5cff; --clay-purple-d: #5a3ed9;
+    --clay-ochre: #f5b83d;  --clay-ochre-d: #c98a10;
+    --clay-peach: #ffb38a;
+    --clay-green: #22b573;
+    --clay-red: #f25c6e;
+    --clay-shadow: 0 6px 0 rgba(31,37,71,.10), 0 14px 28px rgba(31,37,71,.07);
+
+    /* style.css 변수 덮어쓰기 */
+    --bg-main: var(--clay-bg);
+    --bg-card: var(--clay-card);
+    --bg-board: var(--clay-tint);
+    --border-color: var(--clay-line);
+    --gold: var(--clay-ochre);
+    --gold-glow: rgba(245,184,61,.45);
+    --accent: var(--clay-pink);
+    --text-main: var(--clay-ink);
+    --text-muted: var(--clay-ink-2);
+    --radius-sm: 14px;
+    --radius-md: 20px;
+    --radius-lg: 28px;
+}
+
+body {
+    font-family: 'Jua', 'Fredoka', 'Noto Sans KR', sans-serif;
+    background: var(--clay-bg);
+    background-image: radial-gradient(rgba(255,95,162,.10) 2px, transparent 2px);
+    background-size: 22px 22px;
+    color: var(--clay-ink);
+}
+
+/* 머리글 */
+.app-header { background: rgba(255,255,255,.92); border-bottom: 0; box-shadow: 0 2px 0 var(--clay-line); }
+.logo-icon { filter: none; }
+.logo-text h1 { background: none; -webkit-text-fill-color: var(--clay-pink); color: var(--clay-pink); font-family: 'Jua','Fredoka',sans-serif; font-weight: 400; font-size: 1.6rem; }
+.logo-text p { color: var(--clay-ink-2); }
+
+/* 버튼: 알약 + 아래로 눌리는 그림자 */
+.btn { border-radius: 999px; border: 0; font-family: 'Jua','Noto Sans KR',sans-serif; font-weight: 400; font-size: 1rem; letter-spacing: .01em; transition: transform .12s, box-shadow .12s; }
+.btn:hover { transform: translateY(-2px); }
+.btn:active { transform: translateY(3px); }
+.btn-primary, .win-next-btn { background: var(--clay-pink) !important; color: #fff !important; box-shadow: 0 5px 0 var(--clay-pink-d) !important; }
+.btn-teacher { background: var(--clay-purple) !important; color: #fff !important; box-shadow: 0 5px 0 var(--clay-purple-d) !important; }
+.btn-secondary, .btn-outline, .win-action-btn { background: #fff !important; color: var(--clay-ink) !important; border: 2px solid var(--clay-line) !important; box-shadow: 0 4px 0 rgba(31,37,71,.12) !important; }
+.btn-secondary.off { background: var(--clay-tint) !important; color: var(--clay-ink-2) !important; opacity: .8; }
+.btn-danger { background: var(--clay-red) !important; color: #fff !important; box-shadow: 0 4px 0 #c93e50 !important; }
+.btn-play { background: var(--clay-teal) !important; color: #fff !important; box-shadow: 0 4px 0 var(--clay-teal-d) !important; }
+#btn-hint, .btn-hint { background: var(--clay-ochre) !important; color: var(--clay-ink) !important; box-shadow: 0 5px 0 var(--clay-ochre-d) !important; }
+
+/* 왼쪽 카드들 */
+.mission-card, .target-section, .bottom-controls, .score-summary-card, .course-guide-box, .grade-setting-card, .teacher-card, .wildcard-box {
+    background: var(--clay-card) !important;
+    border: 2px solid var(--clay-line) !important;
+    border-radius: 24px !important;
+    box-shadow: var(--clay-shadow) !important;
+    color: var(--clay-ink);
+}
+.mission-select-box label, .target-title { color: var(--clay-pink) !important; font-family: 'Jua',sans-serif; font-weight: 400; }
+.mission-select-box select, .form-input, .form-select, .form-textarea, .wildcard-input {
+    background: var(--clay-bg) !important; color: var(--clay-ink) !important;
+    border: 2px solid var(--clay-line) !important; border-radius: 14px !important;
+    font-family: 'Fredoka','Noto Sans KR',sans-serif;
+}
+.game-hud-stats { border-top-color: var(--clay-line) !important; }
+.stat-item { background: var(--clay-tint); border-radius: 16px; padding: 6px 4px; }
+.score-stat-box { background: #fff3d6; }
+.stat-label, .score-stat-label { color: var(--clay-ink-2) !important; font-family: 'Fredoka',sans-serif; }
+.stat-value, #score-val, .timer-text { color: var(--clay-ink) !important; text-shadow: none !important; font-family: 'Fredoka',sans-serif; }
+#score-val { color: var(--clay-pink) !important; }
+.timer-text { color: var(--clay-teal-d) !important; }
+.mission-desc, .word-meaning, .card-desc, .card-details, .form-group small { color: var(--clay-ink-2) !important; }
+.word-text, .card-header strong, .form-group label, .grade-title { color: var(--clay-ink) !important; }
+
+/* 시간 막대 */
+.timer-bar-container { background: var(--clay-tint) !important; border-radius: 999px; height: 14px; border: 0; }
+.timer-bar-fill { border-radius: 999px; box-shadow: none !important; }
+.timer-bar-fill.normal { background: var(--clay-teal) !important; }
+.timer-bar-fill.warning { background: var(--clay-ochre) !important; }
+.timer-bar-fill.danger { background: var(--clay-red) !important; }
+
+/* 목표 단어 카드: 긴 단어(7~8글자)도 넘치지 않게 줄바꿈 */
+.target-words-wrapper { flex-wrap: wrap; }
+.target-word-box { background: var(--clay-bg) !important; border: 2px dashed var(--clay-line) !important; border-radius: 20px !important; box-shadow: none !important; max-width: 100%; }
+.target-word-box.active-target { border: 3px solid var(--clay-ochre) !important; background: #fff8e6 !important; }
+.target-word-box.completed { border-color: var(--clay-green) !important; background: #eafaf2 !important; }
+.target-word-letters { flex-wrap: wrap; justify-content: center; }
+.target-letter-gem { border-radius: 10px !important; border: 0 !important; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.18); box-shadow: 0 3px 0 rgba(31,37,71,.18); font-family: 'Fredoka',sans-serif; }
+
+/* 보드 */
+.board-frame {
+    background: var(--clay-tint) !important;
+    border: 0 !important;
+    border-radius: 32px !important;
+    box-shadow: 0 8px 0 #ddd3f5, 0 20px 40px rgba(124,92,255,.12) !important;
+}
+.gem-tile { border: 0 !important; border-radius: 18px !important; }
+.gem-tile:hover { transform: translateY(-3px) scale(1.03); }
+.gem-shine { top: 4px; left: 8px; right: 8px; height: 26%; border-radius: 999px; background: linear-gradient(to bottom, rgba(255,255,255,.55), rgba(255,255,255,0)); }
+.gem-letter { font-family: 'Fredoka','Jua',sans-serif; font-weight: 700; text-shadow: 0 2px 0 rgba(0,0,0,.20); }
+.gem-tile.selected { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--clay-ochre) !important; animation: none; transform: translateY(-4px) scale(1.06); }
+.gem-tile.hint-pulse { box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--clay-pink) !important; }
+.gem-tile.word-sparkle, .gem-tile.word-focus-tile { box-shadow: 0 0 0 4px #fff, 0 0 18px var(--clay-ochre) !important; }
+.gem-tile.dummy-gem { filter: saturate(.55) brightness(1.08); opacity: .92; }
+.game-grid.word-spotlight-active .gem-tile:not(.word-focus-tile) { filter: grayscale(.6) brightness(1.15); opacity: .55; }
+.gem-tile.wildcard-gem .gem-letter { color: #fff; }
+
+/* 안내 말풍선·배너 */
+.hint-tooltip { background: var(--clay-ink) !important; color: #fff !important; border-radius: 16px !important; border: 0 !important; }
+.word-celebration-banner { background: #fff !important; color: var(--clay-ink) !important; border: 4px solid var(--clay-ochre) !important; border-radius: 28px !important; box-shadow: 0 8px 0 var(--clay-ochre-d), 0 24px 48px rgba(31,37,71,.18) !important; }
+.banner-title { color: var(--clay-pink) !important; }
+.banner-word { color: var(--clay-ink) !important; text-shadow: none !important; }
+.banner-sub { color: var(--clay-ink-2) !important; }
+.floating-score { color: var(--clay-pink) !important; text-shadow: 0 2px 0 #fff, 0 0 8px #fff !important; font-family: 'Fredoka',sans-serif; }
+.floating-score.gold { color: var(--clay-ochre-d) !important; }
+.switch-label { color: var(--clay-ink-2) !important; }
+
+/* 창(모달) */
+.modal-overlay { background: rgba(31,37,71,.35) !important; backdrop-filter: blur(4px); }
+.modal-box, .win-modal-box { background: #fff !important; color: var(--clay-ink) !important; border: 0 !important; border-radius: 32px !important; box-shadow: 0 10px 0 #e7e2f3, 0 30px 60px rgba(31,37,71,.2) !important; }
+.modal-header { border-bottom: 2px solid var(--clay-line) !important; }
+.modal-header h2, .win-modal-title { color: var(--clay-pink) !important; font-family: 'Jua',sans-serif; font-weight: 400; background: none !important; -webkit-text-fill-color: currentColor !important; text-shadow: none !important; }
+.win-modal-subtitle, .score-row, .win-moves-row { color: var(--clay-ink-2) !important; }
+.score-row-total, #win-score, .score-total-label { color: var(--clay-ink) !important; text-shadow: none !important; }
+#win-score { color: var(--clay-pink) !important; }
+.win-word-card { background: var(--clay-bg) !important; border: 2px solid var(--clay-line) !important; border-radius: 20px !important; color: var(--clay-ink) !important; }
+.win-word-card strong { color: var(--clay-ink) !important; }
+.btn-speaker { background: var(--clay-teal) !important; color: #fff !important; border: 0 !important; box-shadow: 0 4px 0 var(--clay-teal-d) !important; }
+.modal-footer { border-top: 2px solid var(--clay-line) !important; }
+
+/* 선생님 설정 */
+.teacher-tabs { border-bottom-color: var(--clay-line) !important; }
+.teacher-tab-btn { background: var(--clay-tint) !important; color: var(--clay-ink-2) !important; border: 0 !important; border-radius: 999px !important; font-family: 'Jua',sans-serif; }
+.teacher-tab-btn.active { background: var(--clay-purple) !important; color: #fff !important; }
+.teacher-card.diff-easy { border-left: 8px solid var(--clay-green) !important; }
+.teacher-card.diff-medium { border-left: 8px solid var(--clay-ochre) !important; }
+.teacher-card.diff-hard { border-left: 8px solid var(--clay-red) !important; }
+.teacher-card.diff-expert { border-left: 8px solid var(--clay-purple) !important; }
+.badge, .badge-diff { background: var(--clay-tint) !important; color: var(--clay-ink) !important; border: 0 !important; border-radius: 999px !important; }
+.word-badge { background: #ffe3ef !important; color: var(--clay-pink-d) !important; }
+.card-num { color: var(--clay-pink) !important; }
+.wildcard-quick-title { color: var(--clay-ink) !important; }
+.wildcard-letter-btn { color: #fff !important; border: 0 !important; border-radius: 14px !important; }
+
+/* 휴대폰 */
+@media (max-width: 520px) {
+    .gem-tile { border-radius: 12px !important; }
+    .board-frame { border-radius: 22px !important; }
+}
+.teacher-tabs { background: #fff !important; }
+.header-controls .btn { white-space: nowrap; }
+@media (max-width: 900px) {
+    .logo-text p { display: none; }
+    .logo-text h1 { font-size: 1.3rem; white-space: nowrap; }
+    .header-controls .btn { padding: 8px 12px; font-size: .9rem; }
+}

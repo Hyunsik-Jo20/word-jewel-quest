@@ -1,0 +1,78 @@
+/* ===== Clay 파스텔 테마 (design/DESIGN.md) =====
+   포털·카드 뒤집기·보석 게임이 함께 쓰는 색·글꼴·모양.
+   볼드 레트로 토큰 이름은 그대로 두고 값만 바꿔, 기존 화면 코드를 건드리지 않고 밝은 점토 느낌으로 바꾼다.
+   이 파일은 다른 CSS보다 뒤에 불러온다. */
+@import url('https://fonts.googleapis.com/css2?family=Jua&family=Fredoka:wght@500;600;700&family=Noto+Sans+KR:wght@500;700;900&display=swap');
+
+:root{
+  /* 바탕 */
+  --paper:#fff7ee;      /* 크림 바탕 */
+  --paper-2:#ffffff;    /* 카드·창 안쪽 */
+  --paper-3:#f1eafd;    /* 연보라 트랙 */
+  --paper-dim:#fffaf3;
+
+  /* 글자 */
+  --ink:#1f2547;        /* 진한 남색: 글자·주 버튼 */
+  --ink-2:#4b5175;
+  --ink-3:#6b7092;
+
+  /* 점토 원색 (카드 면) */
+  --red:#ff5fa2;        /* 핫핑크 — 주 버튼(학생), 강조 */
+  --cobalt:#7c5cff;     /* 진보라 — 교사 영역 (흰 글자) */
+  --yellow:#f5b83d;     /* 황토 — 스티커, 메모리 게임 */
+  --night:#14b8a6;      /* 청록 — 게임 창, 보석 게임 */
+  --green:#22b573;      /* 성공 */
+  --peach:#ffb38a;      /* 복숭아 — 보조 카드 */
+  --lavender:#a78bfa;   /* 라벤더 — 보조 카드 */
+  --red-tint:#ffe3ef; --red-tint-2:#fff1f7;
+  --night-ink:#0f8f81;
+
+  /* 선·그림자·모서리: 굵은 검은 선 대신 얇은 선 + 아래로 눌린 점토 그림자 */
+  --line-c:#e7e2f3;
+  --line:2px solid var(--line-c);
+  --hs-1:0 4px 0 rgba(31,37,71,.14);
+  --hs-2:0 6px 0 rgba(31,37,71,.12), 0 14px 28px rgba(31,37,71,.08);
+  --hs-3:0 8px 0 rgba(31,37,71,.12), 0 22px 40px rgba(31,37,71,.10);
+  --r-1:18px;
+  --r-win:26px;
+  --r-cart:26px;
+
+  /* 글꼴: 둥근 제목(Jua) · 영어 라벨(Fredoka) · 본문(Noto Sans KR) */
+  --f-title:"Jua","Fredoka",system-ui,sans-serif;
+  --f-dot:"Fredoka","Jua",system-ui,sans-serif;
+  --f-body:"Noto Sans KR",system-ui,-apple-system,sans-serif;
+}
+
+/* ---- 창: 줄무늬 제목줄·네모 단추를 없애고 둥근 점토 카드로 ---- */
+.win{border:var(--line)!important;border-radius:var(--r-win)!important;box-shadow:var(--hs-2)!important;overflow:hidden}
+.win__bar{background:var(--paper-3)!important;border-bottom:0!important;height:44px;justify-content:center}
+.win__title{background:transparent!important;font:600 15px/1 var(--f-dot)!important;letter-spacing:.04em;color:var(--ink-2)}
+.win--cobalt .win__bar{background:var(--cobalt)!important}
+.win--cobalt .win__title{color:#fff!important}
+.win__box{display:none!important}
+.scan::after{display:none!important}
+
+/* ---- 버튼: 알약 모양 + 아래로 눌리는 그림자 ---- */
+.btn{border:0!important;border-radius:999px!important;box-shadow:0 5px 0 rgba(31,37,71,.18)!important;font-family:var(--f-title);font-weight:400;letter-spacing:.01em;background:#fff;border:2px solid var(--line-c)!important}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(4px)!important;box-shadow:0 1px 0 rgba(31,37,71,.18)!important}
+.btn--primary{background:var(--red)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 6px 0 #d93d80!important}
+.btn--cobalt{background:var(--cobalt)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 6px 0 #5a3ed9!important}
+.btn--xl{box-shadow:0 8px 0 #d93d80!important}
+
+/* ---- 칩·태그·로고 ---- */
+.chip{border:2px solid var(--line-c)!important;background:#fff!important}
+.mode{border-radius:999px;background:var(--cobalt)!important;color:#fff!important;padding:6px 12px!important;font-family:var(--f-dot)!important}
+.logo .outline{color:var(--red)!important;-webkit-text-stroke:0!important;text-shadow:0 3px 0 rgba(31,37,71,.15)!important}
+.subbar,.hud{border-bottom:0!important;box-shadow:0 2px 0 var(--line-c)}
+
+/* 굵은 검은 선을 쓰던 곳을 한꺼번에 부드럽게 */
+[class*="cart"],[class*="card"],[class*="plate"],[class*="sticker"],input,select,textarea{border-color:var(--line-c)}
+input,select,textarea{border-radius:14px}
+:focus-visible{outline-color:var(--cobalt)}
+
+/* ---- 화면별 레트로 흔적 정리 ---- */
+.poster .outline{color:var(--red)!important;-webkit-text-stroke:0!important;text-shadow:0 6px 0 rgba(31,37,71,.12)!important}
+.cart__ridge{background:var(--paper-3)!important;border-bottom:0!important;height:14px}
+.win--night .win__title{color:var(--ink-2)!important}
+.win--night .win__body{background:var(--paper-3)!important;color:var(--ink)!important}

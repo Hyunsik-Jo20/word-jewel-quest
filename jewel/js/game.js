@@ -287,7 +287,7 @@ class GameApp {
                     const style = window.getGemStyle(char);
                     btn.style.background = style.bg;
                     btn.style.borderColor = style.border;
-                    btn.style.boxShadow = `0 4px 12px ${style.shadow}`;
+                    btn.style.boxShadow = `0 4px 0 ${style.border}`;
                     btn.textContent = char;
 
                     btn.addEventListener('click', () => {
@@ -511,7 +511,7 @@ class GameApp {
             el.className = 'gem-tile wildcard-gem';
             el.style.background = style.bg;
             el.style.borderColor = style.border;
-            el.style.boxShadow = `0 0 16px ${style.shadow}, inset 0 2px 6px rgba(255,255,255,0.85)`;
+            el.style.boxShadow = `0 5px 0 ${style.border}, 0 0 16px ${style.shadow}`;
             el.innerHTML = `
                 <span class="gem-shine"></span>
                 <span class="gem-letter wildcard-pulse">?</span>
@@ -533,7 +533,7 @@ class GameApp {
         el.className = 'gem-tile';
         el.style.background = style.bg;
         el.style.borderColor = style.border;
-        el.style.boxShadow = `0 6px 12px ${style.shadow}, inset 0 2px 4px rgba(255,255,255,0.6)`;
+        el.style.boxShadow = `0 5px 0 ${style.border}, 0 8px 14px ${style.shadow}`;
 
         if (isTargetLetter) {
             el.classList.add('target-word-gem');
