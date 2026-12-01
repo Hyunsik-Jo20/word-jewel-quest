@@ -501,11 +501,11 @@ const BONUS_SEC = 2; // 한 세트를 맞힐 때마다 늘어나는 시간(초)
 // n: 단어 수(단어 1개 = 영어·한글·그림 카드 3장), grid: 배열(3×2 … 5×5), t: 제한 시간(초, 단어당 약 25초)
 // preview: 시작 전에 카드를 모두 보여 주는 시간(초), star: 가운데 보너스 별 카드(5×5는 25칸이라 1칸이 남음)
 const LEVELS = {
-  1:{n:2, grid:[3,2], t:50},
-  2:{n:3, grid:[3,3], t:75},
-  3:{n:4, grid:[3,4], t:100},
-  4:{n:5, grid:[3,5], t:125, preview:3},
-  5:{n:8, grid:[5,5], t:200, preview:4, star:true}
+  1:{n:2, grid:[3,2], t:50,  preview:2},
+  2:{n:3, grid:[3,3], t:75,  preview:2},
+  3:{n:4, grid:[3,4], t:100, preview:2},
+  4:{n:5, grid:[3,5], t:125, preview:2},
+  5:{n:8, grid:[5,5], t:200, preview:2, star:true}
 };
 const STAR_SEC = 5, STAR_PT = 20; // 보너스 별 카드: 시간 +5초, 점수 +20
 const SEMS = ['3-1','3-2','4-1','4-2'];
@@ -947,7 +947,7 @@ async function startGame(level) {
   const run = ++runId;
   st.previewing = !!cfg.preview;
   if (cfg.preview) {
-    // 레벨 4부터: 카드를 잠시 모두 보여 준 뒤 뒤집고 시작
+    // 모든 레벨: 처음 2초 동안 카드를 모두 보여 준 뒤 뒤집고 시작
     st.locked = true;
     const cards = document.querySelectorAll('#board .card');
     setTimeout(() => { if (run === runId) cards.forEach(c => setUp(c, true)); }, 300);
