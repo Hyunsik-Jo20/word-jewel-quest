@@ -1,0 +1,504 @@
+// Fun English 기록 서버 (Google AI Studio Build → Cloud Run 에 올리는 Node.js 서버)
+//
+// 하는 일: 게임 기록을 선생님 구글 시트 1개('기록' 탭)에 한 줄씩 쌓고, 교사 대시보드·게임이 읽어 가게 한다.
+// 비밀값(코드에 적지 말고 AI Studio의 Settings → Secrets 에 넣는다):
+//   GOOGLE_SERVICE_ACCOUNT_JSON  서비스 계정 키(JSON 파일 내용 전체)
+//   SHEET_ID                     구글 시트 ID (시트 주소의 /d/ 와 /edit 사이)
+//   TEACHER_CODE                 교사 코드 (대시보드에 들어갈 때 쓰는 비밀 코드)
+// 선택 값:
+//   RATE_LIMIT_PER_MIN           같은 IP의 분당 요청 수 제한 (기본 600, 학교는 IP 하나를 함께 씀)
+//   PORT                         Cloud Run이 정해 준다 (없으면 3000)
+//   MEMORY_STORE=1               시트 대신 메모리에 저장하는 시험 모드 (내 컴퓨터에서 확인할 때만)
+//
+// API (모든 응답에 Access-Control-Allow-Origin: *)
+//   POST /api/record                         본문: 기록 JSON 문자열 (Content-Type: text/plain)
+//   GET  /api/records?code=교사코드           { ok:true, records:[...] } | { ok:false, error:'BAD_CODE' }
+//   GET  /api/player?student=4-2-07&game=memory   { ok:true, progress:{ '3-1':{ cleared, best:{ 1:점수 } } } }
+//   GET  /api/rank?game=memory&sem=3-1       { ok:true, list:[{ student, cleared, total }] } (최대 40명)
+//   GET  /api/health                         { ok:true }   (?sheet=1 을 붙이면 시트 연결까지 확인)
+//
+// 개인정보: 학생은 학년·반·번호(학생 ID)만 받는다. 이름·계정은 받지 않는다.
+//           IP 주소는 빈도 제한에만 메모리에서 잠깐 쓰고 시트·로그에 남기지 않는다.
+'use strict';
+
+const crypto = require('crypto');
+const express = require('express');
+
+const MEMORY_STORE = process.env.MEMORY_STORE === '1';
+const PORT = Number(process.env.PORT) || 3000;
+const SHEET_ID = String(process.env.SHEET_ID || '').trim();
+const TEACHER_CODE = String(process.env.TEACHER_CODE || (MEMORY_STORE ? 'test-code' : '')).trim();
+const RATE_LIMIT_PER_MIN = Number(process.env.RATE_LIMIT_PER_MIN) > 0 ? Number(process.env.RATE_LIMIT_PER_MIN) : 600; // 학교는 IP 하나를 여러 반이 함께 씀
+const STUDENT_LIMIT_PER_MIN = 30; // 학생 한 명이 1분에 남길 수 있는 기록 수
+const CODE_LOCK_MS = 2 * 60 * 1000; // 교사 코드 10번 틀리면 2분 잠금(같은 학교 IP라 선생님도 막히지 않게 짧게)
+
+const TAB = '기록';
+const HEADER = ['시간', '학생', '학년', '반', '번호', '게임', '학기', '단계', '미션', '단어', '점수', '결과', '걸린시간', '움직임'];
+const CACHE_MS = 30 * 1000;      // 읽기 API는 시트를 30초에 한 번만 읽는다
+const WRITE_GAP_MS = MEMORY_STORE ? 0 : 1100; // 시트 쓰기는 1.1초에 한 번씩 모아서 (구글 시트 쓰기 한도: 분당 60번)
+const RANK_MAX = 40;
+
+const STUDENT_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
+const GAMES = ['memory', 'jewel'];
+
+// ---------------------------------------------------------------------------
+// 값 다듬기
+// ---------------------------------------------------------------------------
+function parseStudent(id) {
+  const m = STUDENT_RE.exec(String(id == null ? '' : id).trim());
+  if (!m) return null;
+  const grade = Number(m[1]);
+  const cls = Number(m[2]);
+  const num = Number(m[3]);
+  if (cls < 1 || num < 1) return null;
+  return { student: `${grade}-${cls}-${String(num).padStart(2, '0')}`, grade, cls, num };
+}
+
+function intIn(v, min, max) {
+  if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  const r = Math.round(n);
+  return r >= min && r <= max ? r : null;
+}
+
+function textIn(v, max, re) {
+  if (v === undefined || v === null) return '';
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const s = String(v).trim();
+  if (s.length > max) return null;
+  return re && !re.test(s) ? null : s;
+}
+
+// 한국 시간 글자: '2026-12-01 09:12:00' (시트에 적는 모양)
+function kstText(ms) {
+  return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+}
+// '2026-12-01 09:12:00' 또는 ISO → ISO '+09:00'
+function toIso(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) { // 시트가 날짜 일련번호로 바꿨을 때 (1899-12-30 기준, 한국 시간으로 적힌 값)
+    const ms = Math.round((value - 25569) * 86400 * 1000) - 9 * 3600 * 1000;
+    return kstIso(ms);
+  }
+  const s = String(value || '').trim();
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if (m) {
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - 9 * 3600 * 1000;
+    return kstIso(ms);
+  }
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? kstIso(t) : '';
+}
+function kstIso(ms) {
+  return `${kstText(ms).replace(' ', 'T')}+09:00`;
+}
+
+// 들어온 기록(JSON) 검사 → 깨끗한 기록 | { error }
+function cleanRecord(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'BAD_RECORD' };
+  const s = parseStudent(body.student);
+  if (!s) return { error: 'BAD_STUDENT' };
+  if (!GAMES.includes(body.game)) return { error: 'BAD_GAME' };
+  const sem = textIn(body.sem, 5, /^([1-6]-[12])?$/);
+  const level = intIn(body.level, 0, 999);
+  const mission = textIn(body.mission, 40, /^[A-Za-z0-9_-]*$/);
+  const words = textIn(body.words, 80, /^[A-Za-z& ]*$/);
+  const score = intIn(body.score, 0, 1000000);
+  const seconds = body.seconds === undefined ? 0 : intIn(body.seconds, 0, 86400);
+  const moves = body.moves === undefined ? 0 : intIn(body.moves, 0, 100000);
+  if (sem === null || level === null || mission === null || words === null || score === null || seconds === null || moves === null) {
+    return { error: 'BAD_VALUE' };
+  }
+  if (body.game === 'memory' && !sem) return { error: 'BAD_VALUE' };
+  // 시각: 게임이 끝난 때(인터넷이 끊겨 늦게 온 기록도 그때 시각). 이상하면 서버 시각
+  const now = Date.now();
+  let tsMs = Date.parse(typeof body.ts === 'string' ? body.ts : '');
+  if (!Number.isFinite(tsMs) || tsMs > now + 10 * 60 * 1000 || tsMs < now - 60 * 86400 * 1000) tsMs = now;
+  const rid = typeof body.rid === 'string' && /^[A-Za-z0-9]{8,40}$/.test(body.rid) ? body.rid : '';
+  return {
+    record: {
+      student: s.student, grade: s.grade, cls: s.cls, num: s.num,
+      game: body.game, sem, level, mission, words: words.toUpperCase(),
+      score, cleared: body.cleared === true, seconds, moves,
+      ts: kstIso(tsMs),
+    },
+    rid,
+  };
+}
+
+function toRow(r) {
+  return [
+    kstText(Date.parse(r.ts)), r.student, r.grade, r.cls, r.num, r.game, r.sem, r.level,
+    r.mission, r.words, r.score, r.cleared ? '성공' : '실패', r.seconds, r.moves,
+  ];
+}
+
+function fromRow(row) {
+  if (!Array.isArray(row)) return null;
+  const s = parseStudent(row[1]);
+  const game = String(row[5] || '').trim();
+  const ts = toIso(row[0]);
+  if (!s || !GAMES.includes(game) || !ts) return null;
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n) : 0; };
+  return {
+    student: s.student, grade: s.grade, cls: s.cls, num: s.num,
+    game, sem: String(row[6] == null ? '' : row[6]).trim(), level: num(row[7]),
+    mission: String(row[8] == null ? '' : row[8]).trim(), words: String(row[9] == null ? '' : row[9]).trim(),
+    score: num(row[10]), cleared: String(row[11]).trim() === '성공', seconds: num(row[12]), moves: num(row[13]),
+    ts,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 저장소: 구글 시트 (또는 시험용 메모리)
+// ---------------------------------------------------------------------------
+function createMemoryStore() {
+  const rows = [];
+  return {
+    kind: 'memory',
+    async append(newRows) { rows.push(...newRows.map((r) => r.slice())); },
+    async readRows() { return rows.map((r) => r.slice()); },
+  };
+}
+
+function createSheetStore() {
+  let sheetsApi = null;
+  let ready = null;
+  const range = (a1) => `'${TAB}'!${a1}`;
+
+  function api() {
+    if (sheetsApi) return sheetsApi;
+    if (!SHEET_ID) throw Object.assign(new Error('SHEET_ID 비밀값이 없어요.'), { code: 'NOT_CONFIGURED' });
+    let key;
+    try {
+      key = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '');
+    } catch {
+      throw Object.assign(new Error('GOOGLE_SERVICE_ACCOUNT_JSON 비밀값이 올바른 JSON이 아니에요.'), { code: 'NOT_CONFIGURED' });
+    }
+    if (!key || !key.client_email || !key.private_key) {
+      throw Object.assign(new Error('서비스 계정 키에 client_email, private_key가 없어요.'), { code: 'NOT_CONFIGURED' });
+    }
+    const { google } = require('googleapis'); // 시험 모드(MEMORY_STORE)에서는 불러오지 않는다
+    const auth = new google.auth.JWT({
+      email: key.client_email,
+      key: String(key.private_key).replace(/\\n/g, '\n'),
+      scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+    });
+    sheetsApi = google.sheets({ version: 'v4', auth });
+    return sheetsApi;
+  }
+
+  // 처음 한 번: '기록' 탭과 머리글이 없으면 만든다
+  function ensureTab() {
+    if (!ready) {
+      ready = (async () => {
+        const sheets = api();
+        const meta = await sheets.spreadsheets.get({ spreadsheetId: SHEET_ID, fields: 'sheets.properties.title' });
+        const titles = (meta.data.sheets || []).map((s) => s.properties && s.properties.title);
+        if (!titles.includes(TAB)) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SHEET_ID,
+            requestBody: { requests: [{ addSheet: { properties: { title: TAB, gridProperties: { frozenRowCount: 1 } } } }] },
+          });
+        }
+        const head = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: range('A1:N1') });
+        const first = (head.data.values && head.data.values[0]) || [];
+        if (!first.length) {
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID, range: range('A1:N1'), valueInputOption: 'RAW',
+            requestBody: { values: [HEADER] },
+          });
+        }
+      })().catch((err) => { ready = null; throw err; });
+    }
+    return ready;
+  }
+
+  return {
+    kind: 'sheet',
+    async append(newRows) {
+      await ensureTab();
+      // RAW: 적은 글자 그대로 저장 ('3-1'이 날짜로, '='로 시작하는 글자가 수식으로 바뀌지 않게)
+      await api().spreadsheets.values.append({
+        spreadsheetId: SHEET_ID, range: range('A:N'), valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+        requestBody: { values: newRows },
+      });
+    },
+    async readRows() {
+      await ensureTab();
+      const res = await api().spreadsheets.values.get({
+        spreadsheetId: SHEET_ID, range: range('A2:N'),
+        valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'FORMATTED_STRING',
+      });
+      return res.data.values || [];
+    },
+  };
+}
+
+const store = MEMORY_STORE ? createMemoryStore() : createSheetStore();
+
+// ---- 읽기 캐시 (30초) ----
+let cache = null;      // { at, records }
+let reading = null;    // 동시에 여러 요청이 와도 시트는 한 번만 읽는다
+async function getRecords() {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.records;
+  if (!reading) {
+    reading = store.readRows()
+      .then((rows) => {
+        const records = rows.map(fromRow).filter(Boolean);
+        cache = { at: Date.now(), records };
+        return records;
+      })
+      .finally(() => { reading = null; });
+  }
+  return reading;
+}
+
+// ---- 쓰기: 들어온 기록을 모아 한 번에 시트에 붙인다 ----
+const waiting = [];   // [{ record, resolve, reject }]
+let writing = null;
+let lastWrite = 0;
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+function saveRecord(record) {
+  return new Promise((resolve, reject) => {
+    waiting.push({ record, resolve, reject });
+    if (!writing) writing = writeLoop().finally(() => { writing = null; });
+  });
+}
+async function writeLoop() {
+  while (waiting.length) {
+    const gap = lastWrite + WRITE_GAP_MS - Date.now();
+    if (gap > 0) await sleep(gap);
+    const batch = waiting.splice(0, 500);
+    try {
+      await store.append(batch.map((b) => toRow(b.record)));
+      if (cache) cache.records.push(...batch.map((b) => b.record)); // 방금 쓴 줄은 캐시에도 바로 넣는다
+      batch.forEach((b) => b.resolve());
+    } catch (err) {
+      batch.forEach((b) => b.reject(err));
+    }
+    lastWrite = Date.now();
+  }
+}
+
+// 같은 기록이 두 번 오면(인터넷이 느려 게임이 다시 보낸 경우) 한 번만 적는다
+const seenRids = new Map(); // rid → 받은 시각
+function seen(rid) {
+  if (!rid) return false;
+  if (seenRids.has(rid)) return true;
+  seenRids.set(rid, Date.now());
+  if (seenRids.size > 20000) {
+    const cut = Date.now() - 6 * 3600 * 1000;
+    for (const [k, t] of seenRids) if (t < cut || seenRids.size > 15000) seenRids.delete(k);
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// 집계
+// ---------------------------------------------------------------------------
+// 학생 진행: 학기별 깬 단계와 단계별 최고 점수 (성공한 기록만)
+function progressOf(records, student, game) {
+  const out = {};
+  for (const r of records) {
+    if (r.student !== student || r.game !== game || !r.cleared) continue;
+    const p = out[r.sem] || (out[r.sem] = { cleared: 0, best: {} });
+    p.cleared = Math.max(p.cleared, r.level);
+    p.best[r.level] = Math.max(p.best[r.level] || 0, r.score);
+  }
+  return out;
+}
+
+// 순위: 단계별 최고 점수를 더한 점수 순 (성공한 기록만)
+function rankOf(records, game, sem) {
+  const byStudent = new Map();
+  for (const r of records) {
+    if (r.game !== game || !r.cleared || (sem && r.sem !== sem)) continue;
+    const x = byStudent.get(r.student) || { student: r.student, cleared: 0, best: {} };
+    x.cleared = Math.max(x.cleared, r.level);
+    x.best[r.level] = Math.max(x.best[r.level] || 0, r.score);
+    byStudent.set(r.student, x);
+  }
+  return [...byStudent.values()]
+    .map((x) => ({ student: x.student, cleared: x.cleared, total: Object.values(x.best).reduce((a, b) => a + b, 0) }))
+    .sort((a, b) => b.total - a.total || b.cleared - a.cleared || a.student.localeCompare(b.student))
+    .slice(0, RANK_MAX);
+}
+
+// ---------------------------------------------------------------------------
+// 보호: 빈도 제한, 교사 코드 확인
+// ---------------------------------------------------------------------------
+// Cloud Run(구글 앞단)은 실제 접속 주소를 X-Forwarded-For 맨 끝에 붙인다.
+// 맨 앞 값은 요청하는 쪽이 마음대로 넣을 수 있어서 쓰지 않는다.
+function clientIp(req) {
+  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const fwd = parts.length ? parts[parts.length - 1] : '';
+  return fwd || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+const hits = new Map();     // ip → { start, count }   (메모리에만, 1분 창)
+const badCodes = new Map(); // ip → { start, count }   (메모리에만, 2분 창)
+const perStudent = new Map(); // 학생 ID → { start, count } (메모리에만, 1분 창)
+function bump(map, ip, windowMs) {
+  const now = Date.now();
+  let h = map.get(ip);
+  if (!h || now - h.start >= windowMs) { h = { start: now, count: 0 }; map.set(ip, h); }
+  h.count += 1;
+  return h.count;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, h] of hits) if (now - h.start >= 60 * 1000) hits.delete(ip);
+  for (const [ip, h] of badCodes) if (now - h.start >= CODE_LOCK_MS) badCodes.delete(ip);
+  for (const [id, h] of perStudent) if (now - h.start >= 60 * 1000) perStudent.delete(id);
+}, 60 * 1000).unref();
+
+function sameCode(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function errorCode(err) {
+  if (err && err.code === 'NOT_CONFIGURED') return 'NOT_CONFIGURED';
+  return 'SHEET_ERROR';
+}
+function logError(where, err) {
+  // 학생 정보·IP는 남기지 않는다
+  console.error(`[${where}]`, err && err.message ? err.message : err);
+}
+
+// ---------------------------------------------------------------------------
+// 서버
+// ---------------------------------------------------------------------------
+const app = express();
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Max-Age', '86400');
+  res.set('X-Content-Type-Options', 'nosniff');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  return next();
+});
+
+// 빈도 제한: 같은 IP 분당 RATE_LIMIT_PER_MIN번 (연결 확인은 빼고)
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  if (bump(hits, clientIp(req), 60 * 1000) > RATE_LIMIT_PER_MIN) {
+    res.set('Retry-After', '60');
+    return res.status(429).json({ ok: false, error: 'TOO_MANY' });
+  }
+  return next();
+});
+
+app.get('/', (req, res) => {
+  res.type('html').send('<!doctype html><meta charset="utf-8"><title>Fun English 기록 서버</title>'
+    + '<p style="font:18px/1.6 sans-serif;margin:40px">Fun English 기록 서버가 켜져 있어요. '
+    + '연결 확인: <a href="api/health">api/health</a></p>');
+});
+
+app.get('/api/health', async (req, res) => {
+  if (req.query.sheet !== '1') return res.json({ ok: true });
+  try {
+    const records = await getRecords();
+    return res.json({ ok: true, store: store.kind, rows: records.length });
+  } catch (err) {
+    logError('health', err);
+    return res.status(500).json({ ok: false, error: errorCode(err), message: String(err.message || '') });
+  }
+});
+
+// 기록 한 줄 추가. 게임은 2xx·400이면 대기열에서 지우고, 429·5xx면 30초 뒤 다시 보낸다.
+app.post('/api/record', express.text({ type: () => true, limit: '8kb' }), async (req, res) => {
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { return res.status(400).json({ ok: false, error: 'BAD_JSON' }); }
+  }
+  const { record, rid, error } = cleanRecord(body);
+  if (error) return res.status(400).json({ ok: false, error });
+  if (seen(rid)) return res.json({ ok: true, duplicate: true });
+  if (bump(perStudent, record.student, 60 * 1000) > STUDENT_LIMIT_PER_MIN) {
+    res.set('Retry-After', '60');
+    return res.status(429).json({ ok: false, error: 'TOO_MANY' });
+  }
+  try {
+    await saveRecord(record);
+    return res.json({ ok: true });
+  } catch (err) {
+    if (rid) seenRids.delete(rid); // 다시 보내면 받을 수 있게
+    logError('record', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 전체 기록 (교사 코드 필요)
+app.get('/api/records', async (req, res) => {
+  const ip = clientIp(req);
+  const fails = badCodes.get(ip);
+  if (fails && fails.count >= 10 && Date.now() - fails.start < CODE_LOCK_MS) {
+    return res.status(429).json({ ok: false, error: 'TOO_MANY' });
+  }
+  if (!TEACHER_CODE) return res.status(500).json({ ok: false, error: 'NOT_CONFIGURED' });
+  const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+  if (!code || !sameCode(code, TEACHER_CODE)) {
+    bump(badCodes, ip, CODE_LOCK_MS);
+    return res.status(401).json({ ok: false, error: 'BAD_CODE' });
+  }
+  try {
+    const records = await getRecords();
+    return res.json({ ok: true, records });
+  } catch (err) {
+    logError('records', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 한 학생의 진행 (카드 뒤집기: 학기별 깬 단계·최고 점수)
+app.get('/api/player', async (req, res) => {
+  const s = parseStudent(req.query.student);
+  const game = String(req.query.game || 'memory');
+  if (!s || !GAMES.includes(game)) return res.status(400).json({ ok: false, error: 'BAD_VALUE' });
+  try {
+    return res.json({ ok: true, progress: progressOf(await getRecords(), s.student, game) });
+  } catch (err) {
+    logError('player', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 순위 (최대 40명). 학생 ID만 나간다.
+app.get('/api/rank', async (req, res) => {
+  const game = String(req.query.game || 'memory');
+  const sem = String(req.query.sem || '');
+  if (!GAMES.includes(game) || !/^([1-6]-[12])?$/.test(sem)) return res.status(400).json({ ok: false, error: 'BAD_VALUE' });
+  try {
+    return res.json({ ok: true, list: rankOf(await getRecords(), game, sem) });
+  } catch (err) {
+    logError('rank', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
+
+// 본문이 너무 크거나 망가졌을 때
+app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  const status = err && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) logError('server', err);
+  res.status(status).json({ ok: false, error: status === 413 ? 'TOO_LARGE' : 'BAD_REQUEST' });
+});
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Fun English 기록 서버: 포트 ${PORT}, 저장소 ${store.kind}`);
+    if (MEMORY_STORE) console.log('시험 모드(MEMORY_STORE=1): 기록을 메모리에만 저장해요. 서버를 끄면 사라져요.');
+    if (!TEACHER_CODE) console.warn('TEACHER_CODE 비밀값이 없어 교사 대시보드에 들어갈 수 없어요.');
+  });
+}
+
+module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf };

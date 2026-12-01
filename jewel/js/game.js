@@ -32,6 +32,12 @@ class GameApp {
         this.freeSwapMode = false;
         this.hintTimeout = null;
 
+        // 기록 보내기 (../js/lib/records.js): 포털이 넘긴 학생 ID(?nick=4-2-07)가 있을 때만.
+        // 단독 실행(nick 없음)이면 보내지 않는다
+        this.studentId = this.readStudentId();
+        this.missionStartedAt = 0;
+        this.recordSent = false;
+
         this.init();
     }
 
@@ -44,6 +50,40 @@ class GameApp {
         if (firstMission) {
             this.startMission(firstMission.id);
         }
+    }
+
+    readStudentId() {
+        const rec = window.FunEngRecords;
+        if (!rec) return '';
+        let nick = '';
+        try { nick = new URLSearchParams(window.location.search).get('nick') || ''; } catch (e) { nick = ''; }
+        const s = rec.parseStudent(nick);
+        return s ? s.student : '';
+    }
+
+    // 미션 한 판이 끝났을 때(성공·시간 초과) 기록 한 줄. 같은 판은 한 번만 보낸다
+    sendRecord(cleared, score, moves) {
+        const rec = window.FunEngRecords;
+        if (!rec || !this.studentId || this.recordSent || !this.board) return;
+        this.recordSent = true;
+        const mission = this.board.mission || {};
+        const missions = window.levelManager.getAllMissions();
+        const index = missions.findIndex(m => m.id === this.currentMissionId);
+        const seconds = this.initialTime > 0
+            ? this.initialTime - Math.max(0, this.timeLeft)
+            : Math.round((Date.now() - this.missionStartedAt) / 1000);
+        rec.send({
+            student: this.studentId,
+            game: 'jewel',
+            sem: '',
+            level: index + 1,
+            mission: String(this.currentMissionId || ''),
+            words: (mission.words || []).join('&'),
+            score: score,
+            cleared: cleared,
+            seconds: seconds,
+            moves: moves
+        });
     }
 
     loadMissionListUI() {
@@ -194,6 +234,9 @@ class GameApp {
         // 헤더 정보 업데이트
         if (this.missionTitle) this.missionTitle.textContent = mission.name;
         if (this.missionDesc) this.missionDesc.textContent = mission.description || '';
+
+        this.missionStartedAt = Date.now();
+        this.recordSent = false;
 
         // 타이머 초기화 (기본 60초 또는 미션 설정값)
         this.initialTime = (typeof mission.timeLimit !== 'undefined') ? mission.timeLimit : 60;
@@ -349,6 +392,7 @@ class GameApp {
     }
 
     handleTimeOver() {
+        if (this.board) this.sendRecord(false, this.board.score, this.board.moveCount);
         window.soundEngine.playGameOver();
         if (this.timeOverModal) {
             this.timeOverModal.classList.add('active');
@@ -754,6 +798,7 @@ class GameApp {
         // 빠른 시간 해결 보너스 계산! (남은 초당 25점 추가)
         const timeBonus = (this.initialTime > 0) ? Math.max(0, this.timeLeft * 25) : 0;
         const totalFinalScore = result.score + timeBonus;
+        this.sendRecord(true, totalFinalScore, result.moves);
 
         const winTitle = document.getElementById('win-title');
         const winWordList = document.getElementById('win-words-summary');

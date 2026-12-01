@@ -1,13 +1,44 @@
 // 학생 로그인 — #/login/student
+// 학년·반·번호만 골라 들어간다(spec 14장). 이름·아이디·비밀번호·구글 로그인 없음.
 import { html } from '../lib/html.js';
 import { icon, logo, backButton, winBar } from '../ui/parts.js';
-import { bindLoginForm, bindGoogleButton, bindPasswordToggles, createLock, guardSignIn } from '../ui/login-form.js';
+import { bindChoiceForm, createLock, guardSignIn } from '../ui/login-form.js';
 
-const EMPTY_MESSAGE = '아이디와 비밀번호를 모두 적어 주세요.';
+const EMPTY_MESSAGE = '학년, 반, 번호를 모두 골라 주세요.';
+const GROUPS = [
+  { key: 'grade', label: '학년', unit: '학년' },
+  { key: 'cls', label: '반', unit: '반' },
+  { key: 'num', label: '번호', unit: '번' },
+];
 
 export const title = () => '학생 로그인';
 
-export function view() {
+export function load(ctx) {
+  return ctx.services.auth.getLoginOptions();
+}
+
+const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
+
+// 큰 고르기 단추 묶음 (진짜 라디오 단추: 화살표 키로 옮겨 다닐 수 있다)
+function pickGroup({ key, label, unit }, values, selected, step, cols) {
+  return html`
+          <fieldset class="pick pick--${key}" data-group="${key}" style="--cols:${cols}">
+            <legend class="pick__legend"><span class="pick__step" aria-hidden="true">${step}</span>${label} 고르기</legend>
+            <div class="pick__grid">
+              ${values.map((v) => html`<label class="pick__opt"><input type="radio" name="${key}" value="${v}"${v === selected ? html` checked` : ''}><span class="pick__face"><b class="num">${v}</b><small>${unit}</small>${icon('i-check', 'pick__check')}</span></label>`)}
+            </div>
+          </fieldset>`;
+}
+
+function summaryText({ grade, cls, num }) {
+  if (grade && cls && num) return `${grade}학년 ${cls}반 ${num}번으로 들어가요.`;
+  const missing = [!grade && '학년', !cls && '반', !num && '번호'].filter(Boolean);
+  return `아직 고르지 않았어요: ${missing.join(', ')}`;
+}
+
+export function view(opts) {
+  const last = opts.last || {};
+  const picked = { grade: last.grade || null, cls: last.cls || null, num: last.num || null };
   return html`
 <div class="screen" data-screen="student-login">
   <header class="subbar">
@@ -26,30 +57,21 @@ export function view() {
 
       <div class="win">
         ${winBar('LOGIN.EXE')}
-        <form class="win__body form" id="form-student" novalidate>
+        <form class="win__body form form--pick" id="form-student" novalidate>
           <h1 class="form__title" tabindex="-1">학생 로그인</h1>
-          <p class="sub">어떻게 들어갈까요? 둘 중 하나를 골라요.</p>
-
-          <button type="button" class="btn btn--block btn--google" data-role="google"><span class="spin" aria-hidden="true"></span><span class="g-mark" aria-hidden="true">G</span><span class="g-text">구글 계정으로 로그인</span></button>
-
-          <p class="or">또는 선생님이 만든 아이디로</p>
+          <p class="sub">학년, 반, 번호를 차례대로 눌러요.</p>
+          <p class="privacy">${icon('i-check')}<span>이름은 적지 않아요. 학년·반·번호만 골라요.</span></p>
 
           <div class="alert" id="st-alert" role="alert">${icon('i-alert')}<span class="alert__text"></span></div>
 
-          <div class="field">
-            <label for="st-id">아이디</label>
-            <input class="input" id="st-id" name="loginId" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="예: hanbit4-07" required>
-          </div>
-          <div class="field">
-            <label for="st-pw">비밀번호</label>
-            <div class="pw">
-              <input class="input" id="st-pw" name="password" type="password" autocomplete="current-password" placeholder="선생님이 알려 준 비밀번호" required>
-              <button type="button" class="pw__toggle" aria-controls="st-pw" aria-pressed="false">보기</button>
-            </div>
-          </div>
+          ${pickGroup(GROUPS[0], opts.grades, picked.grade, 1, Math.min(opts.grades.length, 6))}
+          ${pickGroup(GROUPS[1], range(opts.maxClass), picked.cls, 2, 6)}
+          ${pickGroup(GROUPS[2], range(opts.maxNumber), picked.num, 3, 8)}
+
+          <p class="pick__summary" id="st-summary" aria-live="polite">${summaryText(picked)}</p>
 
           <button class="btn btn--primary btn--xl btn--block gloss sheen" type="submit"><span class="spin" aria-hidden="true"></span><span class="btn__text">시작하기!</span>${icon('i-arrow', 'i--lg')}</button>
-          <p class="help">아이디가 생각나지 않으면 선생님께 물어보세요.</p>
+          <p class="help">잘못 골랐으면 다른 칸을 다시 누르면 돼요.</p>
         </form>
       </div>
     </div>
@@ -57,40 +79,42 @@ export function view() {
 </div>`;
 }
 
-export function mount(root, _data, ctx) {
+export function mount(root, _opts, ctx) {
   const { auth } = ctx.services;
   const form = root.querySelector('#form-student');
-  const google = root.querySelector('[data-role="google"]');
+  const summary = root.querySelector('#st-summary');
   const lock = createLock();
   let alive = true;
 
-  // 로그인한 뒤에는 원래 가려던 주소와 상관없이 게임 선택으로 (로그인 폼은 기록에서 바꿈).
+  const current = () => Object.fromEntries(GROUPS.map(({ key }) => {
+    const checked = form.querySelector(`input[name="${key}"]:checked`);
+    return [key, checked ? Number(checked.value) : null];
+  }));
+  const onChange = () => { summary.textContent = summaryText(current()); };
+
+  // 로그인한 뒤에는 원래 가려던 주소와 상관없이 게임 선택으로 (로그인 화면은 기록에서 바꿈).
   // 로딩 중에 화면을 떠났으면 이동하지 않고, 끝난 로그인은 조용히 되돌린다(토스트 없음).
   const run = guardSignIn({
     isAlive: () => alive,
     onSuccess: (result) => {
-      if (result.notice) ctx.toast(result.notice);
+      ctx.toast(result.notice || `${result.user.name}, 반가워요!`);
       ctx.navigate('/select', { replace: true });
     },
     revert: () => auth.signOut(),
   });
 
-  const offs = [
-    bindPasswordToggles(root),
-    bindLoginForm(form, {
-      emptyMessage: EMPTY_MESSAGE,
-      lock,
-      onSubmit: ({ loginId, password }) => run(() => auth.signInStudentWithId({ loginId, password })),
-    }),
-    bindGoogleButton(google, {
-      emptyMessage: EMPTY_MESSAGE,
-      lock,
-      onClick: () => run(() => auth.signInStudentWithGoogle()),
-    }),
-  ];
+  const off = bindChoiceForm(form, {
+    emptyMessage: EMPTY_MESSAGE,
+    lock,
+    onSubmit: ({ grade, cls, num }) => run(() => auth.signInStudent({
+      grade: Number(grade), cls: Number(cls), num: Number(num),
+    })),
+  });
+  form.addEventListener('change', onChange);
 
   return () => {
     alive = false; // 로딩 중에 떠나면 로딩이 끝나도 이동하지 않는다
-    offs.forEach((off) => off());
+    off();
+    form.removeEventListener('change', onChange);
   };
 }

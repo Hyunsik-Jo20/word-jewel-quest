@@ -70,7 +70,7 @@ export function view(d) {
       <p class="lead">카드를 뒤집고, 보석을 맞추고, 듣고 고르고, 빠르게 맞혀요. 네 가지 게임으로 영어 단어랑 친해지는 시간!</p>
       <div class="cta-row">
         <a class="btn btn--primary btn--xl gloss sheen" href="#/login/student"><span>학생 로그인</span>${icon('i-arrow', 'i--lg')}</a>
-        <p class="hint">구글 계정이나 선생님이 만들어 준 아이디로 들어가요</p>
+        <p class="hint">학년·반·번호만 고르면 바로 들어가요</p>
       </div>
     </div>
 ${preview}

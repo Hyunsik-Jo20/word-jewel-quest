@@ -17,13 +17,13 @@ const onOff = (on) => (on ? '켜짐' : '꺼짐');
 
 export function view({ game: g, home, prefs }) {
   const s = home.student;
-  const sub = `${s.classLabel} · ${s.loginType === 'google' ? '구글 계정' : s.loginId}`;
+  const sub = s.school || '';
   const back = `#/select/${g.id}`;
   const hasGameUrl = Boolean(g.url);
 
-  // 학생 이름과 설정을 게임 쿼리 스트링으로 전달
+  // 학생 ID(학년-반-번호, 예: 4-2-07)와 설정을 게임 주소 뒤에 붙여 넘긴다. 이름은 넘기지 않는다
   const q = new URLSearchParams({
-    nick: s.name || '',
+    nick: s.id,
     practice: prefs.practiceMode ? '1' : '0',
     sfx: prefs.sound ? '1' : '0'
   }).toString();

@@ -1,13 +1,18 @@
 // 교사 로그인 — #/login/teacher
+// 교사 코드 1개로 들어간다(spec 14장). 기록 서버가 없으면 체험 모드(아무 코드나 → 예시 데이터).
 import { html } from '../lib/html.js';
 import { icon, logo, backButton, winBar } from '../ui/parts.js';
-import { bindLoginForm, bindGoogleButton, bindPasswordToggles, createLock, guardSignIn } from '../ui/login-form.js';
+import { bindLoginForm, bindPasswordToggles, createLock, guardSignIn } from '../ui/login-form.js';
 
-const EMPTY_MESSAGE = '이메일과 비밀번호를 모두 입력해 주세요.';
+const EMPTY_MESSAGE = '교사 코드를 입력해 주세요.';
 
 export const title = () => '선생님 로그인';
 
-export function view() {
+export function load(ctx) {
+  return ctx.services.auth.getLoginOptions();
+}
+
+export function view(opts) {
   return html`
 <div class="screen" data-screen="teacher-login">
   <header class="subbar">
@@ -23,34 +28,27 @@ export function view() {
         <div class="win__body tl">
           <form class="form" id="form-teacher" novalidate>
             <h1 class="form__title" tabindex="-1">선생님 로그인</h1>
-            <p class="sub">학생들의 학습 기록을 보고, 학생 아이디를 만들어요.</p>
-
-            <button type="button" class="btn btn--block btn--google" data-role="google"><span class="spin" aria-hidden="true"></span><span class="g-mark" aria-hidden="true">G</span><span class="g-text">구글 계정으로 로그인</span></button>
-
-            <p class="or">또는 이메일로</p>
+            <p class="sub">교사 코드를 넣으면 학생들의 학습 기록을 볼 수 있어요.</p>
+            ${opts.demo ? html`<p class="demo-note">${icon('i-alert')}<span><b>지금은 체험 모드예요.</b> 기록 서버가 아직 연결되지 않아 아무 코드나 넣으면 예시 데이터로 들어가요.</span></p>` : ''}
 
             <div class="alert" id="tc-alert" role="alert">${icon('i-alert')}<span class="alert__text"></span></div>
 
             <div class="field">
-              <label for="tc-mail">이메일</label>
-              <input class="input" id="tc-mail" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="teacher@school.example" required>
-            </div>
-            <div class="field">
-              <label for="tc-pw">비밀번호</label>
+              <label for="tc-code">교사 코드</label>
               <div class="pw">
-                <input class="input" id="tc-pw" name="password" type="password" autocomplete="current-password" required>
-                <button type="button" class="pw__toggle" aria-controls="tc-pw" aria-pressed="false">보기</button>
+                <input class="input" id="tc-code" name="code" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+                <button type="button" class="pw__toggle" aria-controls="tc-code" aria-pressed="false">보기</button>
               </div>
             </div>
 
-            <button class="btn btn--cobalt btn--xl btn--block gloss" type="submit"><span class="spin" aria-hidden="true"></span><span class="btn__text">대시보드로 가기</span>${icon('i-arrow', 'i--lg')}</button>
-            <p class="help"><button type="button" class="linkbtn" data-toast="비밀번호 찾기는 로그인 방식을 정한 뒤 연결해요.">비밀번호를 잊었어요</button></p>
+            <button class="btn btn--cobalt btn--xl btn--block gloss" type="submit"><span class="spin" aria-hidden="true"></span><span class="btn__text">대시보드로</span>${icon('i-arrow', 'i--lg')}</button>
+            <p class="help">교사 코드는 기록 서버를 만들 때 정한 비밀 코드(TEACHER_CODE)예요.</p>
           </form>
 
           <aside class="notes" aria-labelledby="notes-title">
             <h2 class="notes__title" id="notes-title">대시보드에서 할 수 있어요</h2>
-            <p class="note"><b>01</b>학생별 학습 기록과 정답률, 자주 틀린 단어를 봐요.</p>
-            <p class="note"><b>02</b>학생 아이디를 만들고 비밀번호를 다시 정해 줘요.</p>
+            <p class="note"><b>01</b>학생별 판 수·성공률·최고 점수를 차트와 목록으로 봐요.</p>
+            <p class="note"><b>02</b>학생을 누르면 점수 추이와 최근 기록이 보여요. 기록은 CSV로 내려받아요.</p>
           </aside>
         </div>
       </div>
@@ -59,10 +57,9 @@ export function view() {
 </div>`;
 }
 
-export function mount(root, _data, ctx) {
+export function mount(root, _opts, ctx) {
   const { auth } = ctx.services;
   const form = root.querySelector('#form-teacher');
-  const google = root.querySelector('[data-role="google"]');
   const lock = createLock();
   let alive = true;
 
@@ -81,12 +78,7 @@ export function mount(root, _data, ctx) {
     bindLoginForm(form, {
       emptyMessage: EMPTY_MESSAGE,
       lock,
-      onSubmit: ({ email, password }) => run(() => auth.signInTeacherWithEmail({ email, password })),
-    }),
-    bindGoogleButton(google, {
-      emptyMessage: EMPTY_MESSAGE,
-      lock,
-      onClick: () => run(() => auth.signInTeacherWithGoogle()),
+      onSubmit: ({ code }) => run(() => auth.signInTeacher({ code })),
     }),
   ];
 

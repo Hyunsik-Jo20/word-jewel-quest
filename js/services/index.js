@@ -1,8 +1,8 @@
 // 데이터 한 겹의 입구. 화면 코드는 이 파일에서 auth, data, prefs만 가져온다.
-// 지금은 가짜(mock) 구현을 내보낸다.
-// 백엔드를 붙일 때는 js/services/<백엔드이름>/ 에 같은 함수(같은 입력·출력 모양)를 만들고
-// 아래 auth·data 내보내기 줄만 그쪽으로 바꾼다. 화면 코드는 그대로 둔다.
+// - sheet/: 학년·반·번호 로그인 + 기록 서버(구글 시트, spec 14장).
+//   루트 config.js의 RECORD_URL이 비어 있으면 체험 모드(예시 데이터, 기록은 이 기기에만)로 동작한다.
+// - mock/: 앱 내용(오늘의 단어·단어 묶음)과 체험 모드 예시 데이터.
 
-export { auth } from './mock/auth.js';
-export { data } from './mock/data.js';
+export { auth } from './sheet/auth.js';
+export { data } from './sheet/data.js';
 export { prefs } from './prefs.js';

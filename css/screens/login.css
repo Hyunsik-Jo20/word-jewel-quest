@@ -45,3 +45,45 @@
   .mascot .bubble{font-size:14px}
   .bit{width:88px}
 }
+
+/* ===== 학생 로그인: 학년·반·번호 고르기 (spec 14장) =====
+   진짜 라디오 단추를 투명하게 덮어 큰 점토 단추처럼 보이게 한다(누르는 곳 52px 이상). */
+.login{--pick-on:#d93d80;--pick-on-shadow:#a82a5f} /* 고른 칸: 핫핑크보다 진하게(흰 글자 대비 4.3:1) */
+.form--pick .sub{margin-bottom:10px}
+.privacy{display:flex;align-items:center;gap:8px;margin-bottom:18px;padding:8px 12px;border-radius:14px;background:var(--paper-3);font-weight:700;font-size:15px;line-height:1.4}
+.privacy .i{flex:none;color:var(--green);stroke-width:3}
+.pick{min-width:0;margin:0 0 18px;padding:0;border:0}
+.pick__legend{display:flex;align-items:center;gap:8px;padding:0;margin-bottom:10px;font:400 20px/1.2 var(--f-title)}
+.pick__step{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--cobalt);color:#fff;font:600 15px/1 var(--f-dot)}
+.pick__grid{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));gap:8px}
+.pick__opt{position:relative;display:block}
+.pick__opt input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pick__face{position:relative;display:flex;align-items:baseline;justify-content:center;gap:1px;min-height:52px;padding:12px 2px 8px;border:2px solid var(--line-c);border-radius:16px;background:#fff;box-shadow:0 4px 0 rgba(31,37,71,.12);transition:transform var(--t-fast),box-shadow var(--t-fast),background var(--t-fast)}
+.pick__face b{font:600 22px/1 var(--f-dot)}
+.pick__face small{font-size:13px;font-weight:700;color:var(--ink-2)}
+.pick__check{position:absolute;top:-9px;right:-7px;width:22px;height:22px;padding:3px;border-radius:50%;background:var(--green);color:#fff;stroke-width:4;display:none}
+@media (hover:hover){
+  .pick__opt input:hover + .pick__face{transform:translateY(-2px);box-shadow:0 6px 0 rgba(31,37,71,.14)}
+}
+.pick__opt input:active + .pick__face{transform:translateY(3px);box-shadow:0 1px 0 rgba(31,37,71,.12)}
+.pick__opt input:checked + .pick__face{background:var(--pick-on);border-color:transparent;color:#fff;box-shadow:0 4px 0 var(--pick-on-shadow)}
+.pick__opt input:checked + .pick__face small{color:#fff}
+.pick__opt input:checked + .pick__face .pick__check{display:block}
+.pick__opt input:focus-visible + .pick__face{outline:4px solid var(--cobalt);outline-offset:3px}
+.pick--grade .pick__face{min-height:60px}
+.pick--grade .pick__face b{font-size:28px}
+.pick.is-invalid .pick__face{border-color:var(--red);background:var(--red-tint-2)}
+.pick.is-invalid .pick__legend::after{content:"골라 주세요!";font:700 14px/1 var(--f-body);color:var(--ink);background:var(--red-tint);padding:4px 8px;border-radius:999px}
+.pick__summary{margin:2px 0 16px;padding:10px 14px;border:2px dashed var(--line-c);border-radius:14px;font-weight:700;text-align:center;line-height:1.4}
+
+/* 교사 로그인: 체험 모드 안내 */
+.demo-note{display:flex;align-items:flex-start;gap:10px;margin-bottom:18px;padding:12px 14px;border:2px dashed var(--yellow);border-radius:14px;background:var(--paper);font-weight:600;line-height:1.5;font-size:15px}
+.demo-note .i{flex:none;margin-top:1px}
+
+@media (max-width:560px){
+  .pick--num .pick__grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media (max-width:420px){
+  .pick--cls .pick__grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pick__face b{font-size:20px}
+}

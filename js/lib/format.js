@@ -127,3 +127,46 @@ export function formatPlays(n) {
 export function formatGames(n) {
   return `${n}판`;
 }
+
+// ---- 교사 대시보드 ----
+
+// 마지막 학습(상대 시간): "방금", "12분 전", "3시간 전"(오늘), "어제 16:40", "3일 전"(6일까지), "11월 11일"
+export function formatRelative(ms, nowMs) {
+  if (ms === null || ms === undefined) return '—';
+  const iso = new Date(ms).toISOString();
+  const now = new Date(nowMs).toISOString();
+  const diffMin = Math.floor((nowMs - ms) / 60000);
+  const days = daysBetween(iso, now);
+  if (days <= 0) {
+    if (diffMin < 1) return '방금';
+    if (diffMin < 60) return `${diffMin}분 전`;
+    return `${Math.floor(diffMin / 60)}시간 전`;
+  }
+  const { month, day, hour, minute } = seoulParts(iso);
+  if (days === 1) return `어제 ${hour}:${minute}`;
+  if (days <= 6) return `${days}일 전`;
+  return `${month}월 ${day}일`;
+}
+
+// "12월 1일 09:12"
+export function formatDateTime(ms) {
+  const { month, day, hour, minute } = seoulParts(new Date(ms).toISOString());
+  return `${month}월 ${day}일 ${hour}:${minute}`;
+}
+
+// "15:35"
+export function formatClock(ms) {
+  const { hour, minute } = seoulParts(new Date(ms).toISOString());
+  return `${hour}:${minute}`;
+}
+
+// "12월 1일"
+export function formatMonthDay(ms) {
+  const { month, day } = seoulParts(new Date(ms).toISOString());
+  return `${month}월 ${day}일`;
+}
+
+// 'YYYY-MM-DD' → { month, day, weekday }  (차트 눈금용)
+export function dateParts(ymd) {
+  return parseDateOnly(ymd);
+}

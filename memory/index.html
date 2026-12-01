@@ -487,7 +487,9 @@ a{color:inherit}
   </div>
 </div>
 
+<script src="../config.js"></script>
 <script src="config.js"></script>
+<script src="../js/lib/records.js"></script>
 <script src="words.js"></script>
 <script>
 (function () {
@@ -496,7 +498,13 @@ a{color:inherit}
 /* ---------- 설정 ---------- */
 const WORDS = window.WORDS || {};
 const CONFIG = window.CONFIG || {};
-const RECORD_URL = String(CONFIG.RECORD_URL || '').trim();
+// 기록 보내기: ../js/lib/records.js (포털·보석 게임과 같은 대기열·서버 API)
+// 서버 주소는 저장소 맨 위 config.js의 RECORD_URL. memory/config.js에 따로 적었으면 그 주소를 쓴다
+const REC = window.FunEngRecords || null;
+if (REC && String(CONFIG.RECORD_URL || '').trim()) REC.configure({ url: CONFIG.RECORD_URL });
+const RECORD_URL = REC ? REC.url() : '';
+// 학생 ID(학년-반-번호, 예: 4-2-07) → '4학년 2반 7번'. 학생 ID가 아니면 받은 글자 그대로
+const studentLabel = nick => (REC && REC.isStudentId(nick)) ? REC.label(nick) : nick;
 const BONUS_SEC = 2; // 한 세트를 맞힐 때마다 늘어나는 시간(초)
 // n: 단어 수(단어 1개 = 영어·한글·그림 카드 3장), grid: 배열(3×2 … 5×5), t: 제한 시간(초, 단어당 약 25초)
 // preview: 시작 전에 카드를 모두 보여 주는 시간(초), star: 가운데 보너스 별 카드(5×5는 25칸이라 1칸이 남음)
@@ -538,15 +546,18 @@ function starsNode(n) {
 function fmtTime(t) { t = Math.max(0, t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 
 /* ---------- 메인 페이지에서 넘겨받는 설정 ---------- */
-// 주소 뒤에 ?nick=이름&practice=1&sfx=0&bgm=0 처럼 붙여서 넘김
+// 주소 뒤에 ?nick=4-2-07&practice=1&sfx=0&bgm=0 처럼 붙여서 넘김 (nick = 학생 ID, 이름은 넘기지 않음)
 const QS = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(); } })();
 const onOff = v => v == null ? null : !/^(0|false|off|no)$/i.test(v);
 const PRACTICE = onOff(QS.get('practice')) === true; // 연습 모드: 시간 제한 없음
 
 /* ---------- 이 기기 저장 ---------- */
 function load() {
-  const base = { players:{}, bgm:true, sfx:true, last:'', pending:[] };
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && typeof d === 'object') return Object.assign(base, d); } catch (e) {}
+  const base = { players:{}, bgm:true, sfx:true, last:'' };
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && typeof d === 'object') { delete d.pending; return Object.assign(base, d); } // 예전 대기열(pending)은 공통 대기열로 바뀜
+  } catch (e) {}
   return base;
 }
 const db = load();
@@ -558,38 +569,25 @@ function prog(nick, sem) {
 if (onOff(QS.get('sfx')) !== null) db.sfx = onOff(QS.get('sfx'));
 if (onOff(QS.get('bgm')) !== null) db.bgm = onOff(QS.get('bgm'));
 
-/* ---------- 반 기록 저장소 (구글 시트) ---------- */
-function timeoutSignal(ms) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; }
-async function apiGet(params) {
-  const url = RECORD_URL + (RECORD_URL.includes('?') ? '&' : '?') + new URLSearchParams(params);
-  const r = await fetch(url, { signal: timeoutSignal(10000) });
-  if (!r.ok) throw new Error('http ' + r.status);
-  return r.json();
+/* ---------- 반 기록 저장소 (기록 서버 → 구글 시트) ---------- */
+// GET {RECORD_URL}/api/... → 서버 JSON ({ ok:true, ... }). 실패하면 예외
+async function apiGet(path, params) {
+  const data = await REC.get(path, params);
+  if (!data || !data.ok) throw new Error((data && data.error) || 'NOT_OK');
+  return data;
 }
-function sendRecord(rec) {
-  if (!RECORD_URL || PRACTICE) return; // 연습 모드 기록은 반 기록에 보내지 않음
-  db.pending.push(rec);
-  if (db.pending.length > 300) db.pending.splice(0, db.pending.length - 300);
-  save();
-  flushPending();
+// 단계가 끝날 때 한 줄. 연습 모드 기록은 보내지 않는다(이 기기 기록에도 남기지 않음).
+// 학생 ID가 아닌 이름으로 들어온 경우(단독 실행)는 보내지 않는다. 서버 주소가 없으면 이 기기 기록에만 남는다
+function sendRecord(cleared) {
+  if (!REC || PRACTICE) return;
+  REC.send({ student:st.nick, game:'memory', sem:st.sem, level:st.level, mission:'', words:'',
+             score:st.score, cleared:cleared, seconds:st.elapsed, moves:st.tries });
 }
-let flushing = false;
-async function flushPending() {
-  if (!RECORD_URL || flushing || !db.pending.length) return;
-  flushing = true;
-  try {
-    while (db.pending.length) {
-      await fetch(RECORD_URL, { method:'POST', mode:'no-cors', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
-        body: JSON.stringify(db.pending[0]), signal: timeoutSignal(10000) });
-      db.pending.shift(); save();
-    }
-  } catch (e) { /* 인터넷이 끊기면 다음에 다시 보냄 */ }
-  flushing = false;
-}
+function flushPending() { if (REC) REC.flush(); }
 async function syncPlayer() {
-  if (!RECORD_URL || !st.nick) return;
+  if (!RECORD_URL || !st.nick || !REC.isStudentId(st.nick)) return;
   try {
-    const data = await apiGet({ action:'player', nick:st.nick });
+    const data = (await apiGet('/api/player', { student:st.nick, game:'memory' })).progress;
     let changed = false;
     SEMS.forEach(s => {
       const r = data && data[s]; if (!r) return;
@@ -755,10 +753,12 @@ function btn(text, cls, fn, ico) {
 function acts(...items) { const r = el('div', 'acts'); items.forEach(i => i && r.appendChild(i)); return r; }
 
 /* ---------- 상태 ---------- */
-const st = { nick:'', sem:'', level:1, words:[], sel:{}, locked:false, score:0, combo:0, matched:0, time:0, total:0, timer:null, over:true };
+const st = { nick:'', sem:'', level:1, words:[], sel:{}, locked:false, score:0, combo:0, matched:0, time:0, total:0, timer:null, over:true,
+             elapsed:0, tries:0 }; // elapsed: 흐른 시간(초), tries: 세 장을 맞춰 본 횟수
 
 /* ---------- 학생 정보: 메인 페이지에서 받아 옴 ---------- */
-// 1) 주소 뒤 ?nick=이름   2) 메인 페이지가 저장한 localStorage/sessionStorage 값 (config.js의 NICK_STORAGE_KEY)
+// 1) 주소 뒤 ?nick=학생ID(예: 4-2-07)   2) 메인 페이지가 저장한 localStorage/sessionStorage 값 (config.js의 NICK_STORAGE_KEY)
+// 포털은 학년·반·번호로 만든 학생 ID만 넘긴다(이름은 넘기지 않음)
 function getNick() {
   let v = QS.get(CONFIG.NICK_PARAM || 'nick') || '';
   const key = CONFIG.NICK_STORAGE_KEY;
@@ -770,8 +770,9 @@ function getNick() {
 function enter(nick) {
   st.nick = nick; db.last = nick; SEMS.forEach(s => prog(nick, s)); save();
   $('#player').hidden = false;
-  $('#player-name').textContent = nick;
-  $('#avatar').textContent = Array.from(nick.replace(/^[0-9\s]+/, '') || nick)[0] || '?';
+  $('#player-name').textContent = studentLabel(nick);
+  $('#avatar').textContent = (REC && REC.isStudentId(nick)) ? String(REC.parseStudent(nick).num)
+    : (Array.from(nick.replace(/^[0-9\s]+/, '') || nick)[0] || '?');
   bgmApply();
   renderSem(); show('s-sem');
   syncPlayer(); flushPending();
@@ -790,7 +791,7 @@ $('#practice-tag').hidden = !PRACTICE;
 
 /* ---------- 1. 학기 선택 ---------- */
 function renderSem() {
-  $('#hello').textContent = st.nick + ' 님, 레벨 1부터 차례대로 깨 보세요!';
+  $('#hello').textContent = studentLabel(st.nick) + ' 친구, 레벨 1부터 차례대로 깨 보세요!';
   const box = $('#sem-list'); box.innerHTML = '';
   SEMS.forEach(s => {
     const p = prog(st.nick, s), done = p.cleared >= 5;
@@ -892,10 +893,11 @@ function renderRankTabs() {
   const box = $('#rank-tabs'); box.innerHTML = '';
   SEMS.forEach(s => { const b = el('button', 'fchip', s); b.type = 'button'; b.setAttribute('aria-pressed', String(s === rankSem)); b.onclick = () => { rankSem = s; renderRankTabs(); loadRank(); }; box.appendChild(b); });
 }
+// 이 기기 순위: 학생 ID로 들어온 기록만 (예전에 이름으로 남은 기록은 보여 주지 않음)
 function localRank(sem) {
-  return Object.keys(db.players).map(n => {
+  return Object.keys(db.players).filter(n => n === st.nick || (REC && REC.isStudentId(n))).map(n => {
     const p = db.players[n][sem]; if (!p || !p.cleared) return null;
-    return { nick:n, cleared:p.cleared, total:Object.values(p.best || {}).reduce((a, b) => a + (Number(b) || 0), 0) };
+    return { student:n, cleared:p.cleared, total:Object.values(p.best || {}).reduce((a, b) => a + (Number(b) || 0), 0) };
   }).filter(Boolean).sort((a, b) => b.total - a.total);
 }
 async function loadRank() {
@@ -904,10 +906,10 @@ async function loadRank() {
   if (!RECORD_URL) { note.textContent = '반 기록 저장소가 아직 연결되지 않아 이 기기의 기록만 보여요.'; renderRankRows(localRank(rankSem)); return; }
   note.textContent = '불러오는 중…';
   try {
-    const data = await apiGet({ action:'rank', sem:rankSem });
+    const data = await apiGet('/api/rank', { game:'memory', sem:rankSem });
     if (req !== rankReq) return;
     note.textContent = rankSem + ' 학기 · 레벨별 최고 점수를 더한 점수';
-    renderRankRows(Array.isArray(data) ? data : []);
+    renderRankRows(Array.isArray(data.list) ? data.list : []);
   } catch (e) {
     if (req !== rankReq) return;
     note.textContent = '반 기록을 불러오지 못해 이 기기의 기록만 보여요.';
@@ -918,8 +920,8 @@ function renderRankRows(rows) {
   const list = $('#rank-list'); list.innerHTML = '';
   if (!rows.length) { list.appendChild(el('p', 'empty', '아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!')); return; }
   rows.slice(0, 40).forEach((r, i) => {
-    const d = el('div', 'rank-row' + (String(r.nick) === st.nick ? ' me' : ''));
-    d.append(el('span', 'rk' + (i < 3 ? ' rk--' + (i + 1) : ''), String(i + 1)), el('span', 'rn', String(r.nick)),
+    const d = el('div', 'rank-row' + (String(r.student) === st.nick ? ' me' : ''));
+    d.append(el('span', 'rk' + (i < 3 ? ' rk--' + (i + 1) : ''), String(i + 1)), el('span', 'rn', studentLabel(String(r.student))),
              starsNode(r.cleared), el('span', 'rt num', (Number(r.total) || 0) + ' PT'));
     list.appendChild(d);
   });
@@ -934,7 +936,7 @@ async function startGame(level) {
   st.level = level;
   st.words = shuffle(wordsOf(st.sem)).slice(0, cfg.n);
   await Promise.all(st.words.map(w => resolveImg(w.en)));
-  Object.assign(st, { sel:{ en:null, ko:null, pic:null }, locked:false, score:0, combo:0, matched:0, time:cfg.t, total:cfg.t, over:false });
+  Object.assign(st, { sel:{ en:null, ko:null, pic:null }, locked:false, score:0, combo:0, matched:0, time:cfg.t, total:cfg.t, over:false, elapsed:0, tries:0 });
   $('#hud-level').textContent = 'LV.' + level;
   $('#hud-sem').textContent = st.sem + ' 학기';
   $('#timer').classList.toggle('free', PRACTICE);
@@ -1043,6 +1045,7 @@ function onCard(card) {
 }
 function check() {
   st.locked = true;
+  st.tries++;
   const picked = [st.sel.en, st.sel.ko, st.sel.pic];
   const word = picked[0].dataset.word;
   if (picked.every(c => c.dataset.word === word)) {
@@ -1081,7 +1084,7 @@ function check() {
 }
 function tick() {
   if (st.over) return;
-  st.time--; updateHud();
+  st.time--; st.elapsed++; updateHud();
   if (st.time > 0 && st.time <= 10) sfx('tick');
   if (st.time <= 0) timeUp();
 }
@@ -1104,7 +1107,7 @@ function levelClear() {
   p.cleared = Math.max(p.cleared, st.level);
   if (isBest) p.best[st.level] = st.score;
   save();
-  sendRecord({ nick:st.nick, sem:st.sem, level:st.level, score:st.score, cleared:true });
+  sendRecord(true);
   const last = st.level === 5;
   setTimeout(() => openModal('CLEAR.EXE', [
     art('art-trophy'),
@@ -1124,7 +1127,7 @@ function timeUp() {
   sfx('fail');
   const missed = st.words.filter(w => !document.querySelector('.card.gone[data-word="' + CSS.escape(w.en) + '"]'));
   document.querySelectorAll('#board .card:not(.gone)').forEach(c => { c.classList.add('reveal'); setUp(c, true); });
-  sendRecord({ nick:st.nick, sem:st.sem, level:st.level, score:st.score, cleared:false });
+  sendRecord(false);
   setTimeout(() => {
     const grid = el('div', 'wgrid');
     missed.forEach(w => grid.appendChild(wordItem(w, false)));

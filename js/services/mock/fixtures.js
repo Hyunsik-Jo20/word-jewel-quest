@@ -1,52 +1,45 @@
-// 가짜 데이터 전부 (spec 8.3–8.5).
-// - 배열 하나 = 나중의 테이블(컬렉션) 하나. 모든 항목에 문자열 id.
-// - 시각은 ISO 8601 + 한국 시간대, 날짜는 YYYY-MM-DD.
-// - 비율은 0–1, 시간은 밀리초, 점수는 정수. 글자로 꾸민 값은 두지 않는다.
-// - 비밀번호는 어디에도 두지 않는다.
-// - 공개 저장소이므로 이름은 모두 지어낸 이름이다.
+// 체험 모드 예시 데이터 (spec 8.3–8.5, 14장).
+// - 시각은 ISO 8601 + 한국 시간대, 날짜는 YYYY-MM-DD. 비율은 0–1, 점수는 정수.
+// - 학생 개인정보를 담지 않는다(spec 14장): 학생은 반 번호로만 나타낸다. 이름·계정·비밀번호 없음.
+// - 대시보드 체험 데이터는 js/services/sheet/demo.js가 이 값으로 기록 줄을 만든다.
 
 // 가짜 데이터의 "지금" (금요일 오후). 날짜가 지나도 화면이 시안과 똑같이 보이게 고정한다.
 export const MOCK_NOW = '2026-11-13T15:30:00+09:00';
-export const HELP_THRESHOLD = 0.6; // 정답률 60% 미만이면 "도움 필요"
 export const app = { season: 1 };
 
 export const classes = [
-  { id: 'c-01', school: '한빛초', grade: 4, room: 2, label: '4학년 2반', teacherId: 't-01', currentPackId: 'p-animals' },
+  { id: 'c-01', grade: 4, room: 2, label: '4학년 2반', currentPackId: 'p-animals' },
 ];
 
-export const teachers = [
-  { id: 't-01', name: '박지수', email: 'teacher@school.example', classIds: ['c-01'], avatar: { label: '박', color: 'cobalt' } },
-];
-
-// 학생 24명 (반 번호 순)
+// 학생 24명 (반 번호 순). 화면에는 '4학년 2반 7번'처럼 번호로만 보인다
 export const students = [
-  { id: 's-01', classId: 'c-01', number: 1, name: '강민준', loginType: 'google', loginId: null, avatar: { label: '민', color: 'cobalt' } },
-  { id: 's-02', classId: 'c-01', number: 2, name: '고은서', loginType: 'id', loginId: 'hanbit4-02', avatar: { label: '은', color: 'red' } },
-  { id: 's-03', classId: 'c-01', number: 3, name: '권도현', loginType: 'google', loginId: null, avatar: { label: '도', color: 'yellow' } },
-  { id: 's-04', classId: 'c-01', number: 4, name: '류건우', loginType: 'id', loginId: 'hanbit4-04', avatar: { label: '건', color: 'cobalt' } },
-  { id: 's-05', classId: 'c-01', number: 5, name: '문하준', loginType: 'id', loginId: 'hanbit4-05', avatar: { label: '하', color: 'red' } },
-  { id: 's-06', classId: 'c-01', number: 6, name: '배시현', loginType: 'google', loginId: null, avatar: { label: '시', color: 'yellow' } },
-  { id: 's-07', classId: 'c-01', number: 7, name: '김하린', loginType: 'id', loginId: 'hanbit4-07', avatar: { label: '하', color: 'yellow' } },
-  { id: 's-08', classId: 'c-01', number: 8, name: '송다인', loginType: 'id', loginId: 'hanbit4-08', avatar: { label: '다', color: 'cobalt' } },
-  { id: 's-09', classId: 'c-01', number: 9, name: '신채원', loginType: 'google', loginId: null, avatar: { label: '채', color: 'red' } },
-  { id: 's-10', classId: 'c-01', number: 10, name: '안주원', loginType: 'id', loginId: 'hanbit4-10', avatar: { label: '주', color: 'yellow' } },
-  { id: 's-11', classId: 'c-01', number: 11, name: '양지유', loginType: 'id', loginId: 'hanbit4-11', avatar: { label: '지', color: 'cobalt' } },
-  { id: 's-12', classId: 'c-01', number: 12, name: '박서아', loginType: 'id', loginId: 'hanbit4-12', avatar: { label: '서', color: 'red' } },
-  { id: 's-13', classId: 'c-01', number: 13, name: '오시우', loginType: 'id', loginId: 'hanbit4-13', avatar: { label: '시', color: 'paper' } },
-  { id: 's-14', classId: 'c-01', number: 14, name: '이도윤', loginType: 'google', loginId: null, avatar: { label: '도', color: 'cobalt' } },
-  { id: 's-15', classId: 'c-01', number: 15, name: '임지호', loginType: 'id', loginId: 'hanbit4-15', avatar: { label: '지', color: 'red' } },
-  { id: 's-16', classId: 'c-01', number: 16, name: '장서준', loginType: 'google', loginId: null, avatar: { label: '서', color: 'yellow' } },
-  { id: 's-17', classId: 'c-01', number: 17, name: '전소윤', loginType: 'id', loginId: 'hanbit4-17', avatar: { label: '소', color: 'cobalt' } },
-  { id: 's-18', classId: 'c-01', number: 18, name: '조유나', loginType: 'id', loginId: 'hanbit4-18', avatar: { label: '유', color: 'red' } },
-  { id: 's-19', classId: 'c-01', number: 19, name: '정하은', loginType: 'id', loginId: 'hanbit4-19', avatar: { label: '은', color: 'yellow' } },
-  { id: 's-20', classId: 'c-01', number: 20, name: '최준우', loginType: 'google', loginId: null, avatar: { label: '준', color: 'paper' } },
-  { id: 's-21', classId: 'c-01', number: 21, name: '윤지아', loginType: 'id', loginId: 'hanbit4-21', avatar: { label: '지', color: 'paper' } },
-  { id: 's-22', classId: 'c-01', number: 22, name: '홍태오', loginType: 'id', loginId: 'hanbit4-22', avatar: { label: '태', color: 'yellow' } },
-  { id: 's-23', classId: 'c-01', number: 23, name: '한예준', loginType: 'id', loginId: 'hanbit4-23', avatar: { label: '예', color: 'paper' } },
-  { id: 's-24', classId: 'c-01', number: 24, name: '황수아', loginType: 'google', loginId: null, avatar: { label: '수', color: 'cobalt' } },
+  { id: 's-01', classId: 'c-01', number: 1 },
+  { id: 's-02', classId: 'c-01', number: 2 },
+  { id: 's-03', classId: 'c-01', number: 3 },
+  { id: 's-04', classId: 'c-01', number: 4 },
+  { id: 's-05', classId: 'c-01', number: 5 },
+  { id: 's-06', classId: 'c-01', number: 6 },
+  { id: 's-07', classId: 'c-01', number: 7 },
+  { id: 's-08', classId: 'c-01', number: 8 },
+  { id: 's-09', classId: 'c-01', number: 9 },
+  { id: 's-10', classId: 'c-01', number: 10 },
+  { id: 's-11', classId: 'c-01', number: 11 },
+  { id: 's-12', classId: 'c-01', number: 12 },
+  { id: 's-13', classId: 'c-01', number: 13 },
+  { id: 's-14', classId: 'c-01', number: 14 },
+  { id: 's-15', classId: 'c-01', number: 15 },
+  { id: 's-16', classId: 'c-01', number: 16 },
+  { id: 's-17', classId: 'c-01', number: 17 },
+  { id: 's-18', classId: 'c-01', number: 18 },
+  { id: 's-19', classId: 'c-01', number: 19 },
+  { id: 's-20', classId: 'c-01', number: 20 },
+  { id: 's-21', classId: 'c-01', number: 21 },
+  { id: 's-22', classId: 'c-01', number: 22 },
+  { id: 's-23', classId: 'c-01', number: 23 },
+  { id: 's-24', classId: 'c-01', number: 24 },
 ];
 
-// 학생별 이번 주 요약 (진짜 백엔드에서는 plays를 모아 계산한다). 순서는 spec 8.4 표.
+// 학생별 이번 주 요약. 체험 대시보드의 기록 줄을 만들 때 판 수·성공 비율·마지막 학습 시각으로 쓴다.
 // 기록 없는 학생: plays 모두 0, accuracy null, lastPlayedAt null
 const W = '2026-11-09';
 export const weekStats = [
@@ -76,20 +69,11 @@ export const weekStats = [
   { studentId: 's-23', weekStart: W, plays: { memory: 0, jewel: 0, listen: 0, speed: 0 }, accuracy: null, lastPlayedAt: null },
 ];
 
-// 지난주 비교용
-export const classWeekSummaries = [
-  { classId: 'c-01', weekStart: '2026-11-02', avgAccuracy: 0.78 },
-];
-
-// 학생별·게임별 누적 기록 (김하린만). speed는 기록이 없어서 항목 자체가 없다.
+// 학생별·게임별 누적 기록 (7번 학생만). speed는 기록이 없어서 항목 자체가 없다.
 export const gameRecords = [
   { studentId: 's-07', gameId: 'memory', plays: 12, best: { kind: 'time', value: 102000 }, lastPlayedAt: '2026-11-12T16:20:00+09:00' },
   { studentId: 's-07', gameId: 'jewel', plays: 7, best: { kind: 'score', value: 2340 }, lastPlayedAt: '2026-11-10T15:30:00+09:00' },
   { studentId: 's-07', gameId: 'listen', plays: 9, best: { kind: 'correct', value: 18, total: 20 }, lastPlayedAt: '2026-11-13T09:12:00+09:00' },
-];
-
-export const progress = [
-  { studentId: 's-07', stars: 128, streakDays: 5 },
 ];
 
 // 오늘의 단어·미션
@@ -123,12 +107,4 @@ export const words = [
 
 export const wordPacks = [
   { id: 'p-animals', code: 'ANIMALS', title: '동물', weekStart: '2026-11-09', wordIds: words.map((w) => w.id) },
-];
-
-// 반 전체 정답률이 낮은 단어 (진짜 백엔드에서는 plays의 답을 모아 계산한다)
-export const hardWords = [
-  { classId: 'c-01', weekStart: W, wordId: 'w-giraffe', accuracy: 0.54 },
-  { classId: 'c-01', weekStart: W, wordId: 'w-squirrel', accuracy: 0.61 },
-  { classId: 'c-01', weekStart: W, wordId: 'w-turtle', accuracy: 0.68 },
-  { classId: 'c-01', weekStart: W, wordId: 'w-elephant', accuracy: 0.72 },
 ];

@@ -59,7 +59,7 @@ export function view({ home, prefs }, ctx) {
   const g = getGame(selected);
   const stats = readyStats(home, selected);
   const s = home.student;
-  const sub = `${s.classLabel} · ${s.loginType === 'google' ? '구글 계정' : s.loginId}`;
+  const sub = s.school || '';
 
   return html`
 <div class="screen" data-screen="select">

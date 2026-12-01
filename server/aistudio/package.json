@@ -1,0 +1,18 @@
+{
+  "name": "fun-english-records",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fun English 게임 기록 서버 (구글 시트 저장, AI Studio Build / Cloud Run)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test-memory": "MEMORY_STORE=1 TEACHER_CODE=test-code node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "googleapis": "^190.0.0"
+  }
+}
