@@ -777,6 +777,9 @@ body {
 .teacher-card.diff-hard {
     border-left-color: #f44336;
 }
+.teacher-card.diff-expert {
+    border-left-color: #a855f7;
+}
 
 .card-header {
     display: flex;

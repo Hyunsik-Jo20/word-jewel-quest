@@ -156,7 +156,7 @@ class TeacherManager {
             const wordStr = m.words.join(' & ');
             if (m.difficulty === 'easy') easyList.push(wordStr);
             else if (m.difficulty === 'medium') medList.push(wordStr);
-            else if (m.difficulty === 'hard') hardList.push(wordStr);
+            else if (m.difficulty === 'hard' || m.difficulty === 'expert') hardList.push(wordStr);
         });
 
         easyWordsInput.value = easyList.length > 0 ? easyList.join(', ') : 'ANT, CAT, DOG, SUN';
@@ -215,7 +215,7 @@ class TeacherManager {
             card.className = `teacher-card diff-${m.difficulty}`;
 
             const wordsBadge = m.words.map(w => `<span class="badge word-badge">${w}</span>`).join(' ');
-            const diffLabel = m.difficulty === 'easy' ? '🟢 초급 (1~2스왑)' : m.difficulty === 'medium' ? '🟡 중급 (분산배치)' : '🔴 상급 (고난도)';
+            const diffLabel = m.difficulty === 'easy' ? '🟢 초급 (1~2스왑)' : m.difficulty === 'medium' ? '🟡 중급 (분산배치)' : m.difficulty === 'expert' ? '🟣 최상급 (방해 보석 추가)' : '🔴 상급 (고난도)';
             const timeLimitText = m.timeLimit ? `⏱️ 제한시간: ${m.timeLimit}초` : '⏱️ 제한시간 없음';
 
             card.innerHTML = `

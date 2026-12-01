@@ -54,7 +54,7 @@ class GameApp {
         missions.forEach(m => {
             const opt = document.createElement('option');
             opt.value = m.id;
-            const diffSymbol = m.difficulty === 'easy' ? '🟢' : m.difficulty === 'medium' ? '🟡' : '🔴';
+            const diffSymbol = m.difficulty === 'easy' ? '🟢' : m.difficulty === 'medium' ? '🟡' : m.difficulty === 'expert' ? '🟣' : '🔴';
             const timeInfo = m.timeLimit ? ` [${m.timeLimit}초]` : ' [무제한]';
             opt.textContent = `${diffSymbol} ${m.name} (${m.words.join(', ')})${timeInfo}`;
             this.missionSelector.appendChild(opt);

@@ -65,7 +65,7 @@ class GameBoard {
 
         // 힌트 보석(Wildcard Joker Gem) 활성화 조건:
         // 글자수가 4자 이상이거나, 목표 단어가 2개 이상이거나, 고급 난이도일 때 활성화!
-        this.allowWildcard = (maxWordLength >= 4 || wordCount >= 2 || (mission && mission.difficulty === 'hard'));
+        this.allowWildcard = (maxWordLength >= 4 || wordCount >= 2 || (mission && (mission.difficulty === 'hard' || mission.difficulty === 'expert')));
         this.onPromptWildcard = options.onPromptWildcard || null;
 
         // 풀(Alphabet Pool): 목표 단어 알파벳 + 더미 알파벳
@@ -107,7 +107,8 @@ class GameBoard {
         });
 
         // 만약 목표 글자만으로 이미 5개 이상이면 더미는 최대 1개만 추가, 미만이면 5개까지 보충
-        const targetPoolSize = Math.max(5, letters.size <= 4 ? 5 : letters.size + 1);
+        const extraDummies = Math.max(0, parseInt(this.mission.extraDummies, 10) || 0); // 최상급·마스터: 방해 보석 추가
+        const targetPoolSize = Math.max(5, letters.size <= 4 ? 5 : letters.size + 1) + extraDummies;
         let dIdx = 0;
         while (letters.size < targetPoolSize && dIdx < candidateDummies.length) {
             letters.add(candidateDummies[dIdx++]);
@@ -159,6 +160,9 @@ class GameBoard {
             if (this.allWords.length >= 2) {
                 // 2개 이상 단어: 보드에 2개 단어를 상단과 하단에 각각 스마트 배치!
                 this.injectDualWordPattern();
+            } else if (this.mission.difficulty === 'expert' && this.targetWord.length >= 5) {
+                // 최상급·마스터 긴 단어(5~8글자): 여러 번 스왑해야 완성되는 배치
+                this.injectLongWordPattern();
             } else if (this.mission.difficulty === 'easy' || this.targetWord.length <= 3) {
                 this.injectEasyPattern();
             } else {
@@ -214,7 +218,8 @@ class GameBoard {
 
         // 셔플 후 1~2개 타일을 힌트 보석으로 교체
         candidates.sort(() => Math.random() - 0.5);
-        const countToInject = Math.min(2, Math.max(1, Math.floor(this.size / 3)));
+        const maxWild = Number.isInteger(this.mission.maxWildcards) ? this.mission.maxWildcards : 2; // 마스터 단계는 1개
+        const countToInject = Math.min(maxWild, Math.max(1, Math.floor(this.size / 3)));
         for (let i = 0; i < countToInject && i < candidates.length; i++) {
             candidates[i].letter = '?';
             candidates[i].isWildcard = true;
@@ -370,6 +375,42 @@ class GameBoard {
 
             const firstC = (c - 1 >= 0) ? c - 1 : c + 1;
             this.grid[startR][firstC].letter = word[0];
+        }
+    }
+
+    // 최상급·마스터 전용 긴 단어 배치:
+    // 단어를 한 줄에 놓되 글자 몇 개(최상급 2개, 마스터 3개)를 바로 위/아래 칸으로 빼 둔다.
+    // 빠진 글자를 하나씩 제자리로 바꿔 넣으면 단어가 완성되므로 항상 풀 수 있고, 여러 번 생각해야 한다.
+    injectLongWordPattern() {
+        const word = this.targetWord;
+        const len = word.length;
+        if (len > this.size) { this.injectClusteredWordPattern(); return; }
+
+        const missCount = Math.min(len - 2, this.mission.maxWildcards === 1 ? 3 : 2);
+        const horizontal = Math.random() < 0.6;
+        const line = Math.floor(Math.random() * (this.size - 2)) + 1; // 위·아래 칸이 모두 있는 줄
+        const start = Math.floor(Math.random() * (this.size - len + 1));
+        const at = (i, off = 0) => horizontal ? this.grid[line + off][start + i] : this.grid[start + i][line + off];
+
+        // 빼 둘 글자 위치(서로 다른 칸) 고르기
+        const idxs = [];
+        while (idxs.length < missCount) {
+            const i = Math.floor(Math.random() * len);
+            if (!idxs.includes(i)) idxs.push(i);
+        }
+        const dummies = this.pool.filter(l => !word.includes(l));
+        const pickDummy = () => dummies.length ? dummies[Math.floor(Math.random() * dummies.length)] : 'X';
+
+        this.plannedSwaps = [];
+        for (let i = 0; i < len; i++) {
+            if (idxs.includes(i)) {
+                const off = Math.random() < 0.5 ? -1 : 1;
+                at(i).letter = pickDummy();
+                at(i, off).letter = word[i];
+                this.plannedSwaps.push([at(i), at(i, off)]);
+            } else {
+                at(i).letter = word[i];
+            }
         }
     }
 

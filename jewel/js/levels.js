@@ -52,7 +52,19 @@ const COMMON_WORD_DICT = {
     'PENCIL': '연필 ✏️',
     'FLOWER': '꽃 🌸',
     'BANANA': '바나나 🍌',
-    'RABBIT': '토끼 🐰'
+    'RABBIT': '토끼 🐰',
+    'SCHOOL': '학교 🏫',
+    'FRIEND': '친구 🤝',
+    'ORANGE': '오렌지 🍊',
+    'MONKEY': '원숭이 🐵',
+    'SPRING': '봄 🌱',
+    'WINTER': '겨울 ⛄',
+    'TEACHER': '선생님 🧑‍🏫',
+    'ELEPHANT': '코끼리 🐘',
+    'PIZZA': '피자 🍕',
+    'SUMMER': '여름 🏖️',
+    'GARDEN': '정원 🌷',
+    'DOCTOR': '의사 🧑‍⚕️'
 };
 
 const DEFAULT_PRESETS = [
@@ -240,18 +252,228 @@ const DEFAULT_PRESETS = [
         gridSize: 8,
         targetSwapDistance: 3,
         timeLimit: 120
+    },
+
+    // [최상급 16~25단계] 6글자 단어 & 듀얼 미션 - 8x8 보드, 방해 보석 추가 (110~120초)
+    {
+        id: 'exp-1',
+        name: 'Level 16: PENCIL',
+        difficulty: 'expert',
+        words: ['PENCIL'],
+        meanings: { 'PENCIL': COMMON_WORD_DICT['PENCIL'] },
+        dummyLetters: [],
+        extraDummies: 1,
+        description: '6글자 도전! 방해 보석이 늘어났어요. P-E-N-C-I-L을 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 120
+    },
+    {
+        id: 'exp-2',
+        name: 'Level 17: FLOWER',
+        difficulty: 'expert',
+        words: ['FLOWER'],
+        meanings: { 'FLOWER': COMMON_WORD_DICT['FLOWER'] },
+        dummyLetters: [],
+        extraDummies: 1,
+        description: '6글자 FLOWER! 비슷한 색 보석에 속지 마세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 120
+    },
+    {
+        id: 'exp-3',
+        name: 'Level 18: BANANA',
+        difficulty: 'expert',
+        words: ['BANANA'],
+        meanings: { 'BANANA': COMMON_WORD_DICT['BANANA'] },
+        dummyLetters: [],
+        extraDummies: 1,
+        description: 'A와 N이 여러 번 나와요. B-A-N-A-N-A 순서를 잘 보세요!',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 120
+    },
+    {
+        id: 'exp-4',
+        name: 'Level 19: RABBIT',
+        difficulty: 'expert',
+        words: ['RABBIT'],
+        meanings: { 'RABBIT': COMMON_WORD_DICT['RABBIT'] },
+        dummyLetters: [],
+        extraDummies: 1,
+        description: 'B가 두 번! R-A-B-B-I-T를 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 120
+    },
+    {
+        id: 'exp-5',
+        name: 'Level 20: DUAL [TIGER & LION]',
+        difficulty: 'expert',
+        words: ['TIGER', 'LION'],
+        meanings: { 'TIGER': COMMON_WORD_DICT['TIGER'], 'LION': COMMON_WORD_DICT['LION'] },
+        dummyLetters: [],
+        extraDummies: 1,
+        description: '듀얼 동물 미션! TIGER와 LION을 차례로 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 120
+    },
+    {
+        id: 'exp-6',
+        name: 'Level 21: SCHOOL',
+        difficulty: 'expert',
+        words: ['SCHOOL'],
+        meanings: { 'SCHOOL': COMMON_WORD_DICT['SCHOOL'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        description: '방해 보석 2개 추가! O가 두 번 나오는 SCHOOL을 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 110
+    },
+    {
+        id: 'exp-7',
+        name: 'Level 22: FRIEND',
+        difficulty: 'expert',
+        words: ['FRIEND'],
+        meanings: { 'FRIEND': COMMON_WORD_DICT['FRIEND'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        description: '6글자 FRIEND! 친구라는 뜻을 떠올리며 모아 보세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 110
+    },
+    {
+        id: 'exp-8',
+        name: 'Level 23: ORANGE',
+        difficulty: 'expert',
+        words: ['ORANGE'],
+        meanings: { 'ORANGE': COMMON_WORD_DICT['ORANGE'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        description: '6글자 ORANGE! 시간이 조금 줄었어요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 110
+    },
+    {
+        id: 'exp-9',
+        name: 'Level 24: MONKEY',
+        difficulty: 'expert',
+        words: ['MONKEY'],
+        meanings: { 'MONKEY': COMMON_WORD_DICT['MONKEY'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        description: '6글자 MONKEY! 힌트 보석을 아껴 쓰세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 110
+    },
+    {
+        id: 'exp-10',
+        name: 'Level 25: DUAL [APPLE & PIZZA]',
+        difficulty: 'expert',
+        words: ['APPLE', 'PIZZA'],
+        meanings: { 'APPLE': COMMON_WORD_DICT['APPLE'], 'PIZZA': COMMON_WORD_DICT['PIZZA'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        description: '듀얼 음식 미션! APPLE과 PIZZA를 모두 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 110
+    },
+
+    // [마스터 26~30단계] 6~8글자 단어 - 방해 보석 2개, 힌트 보석 1개, 100초
+    {
+        id: 'mst-1',
+        name: 'Level 26: SPRING',
+        difficulty: 'expert',
+        words: ['SPRING'],
+        meanings: { 'SPRING': COMMON_WORD_DICT['SPRING'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        maxWildcards: 1,
+        description: '마스터 단계! 힌트 보석은 1개뿐이에요. SPRING을 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 100
+    },
+    {
+        id: 'mst-2',
+        name: 'Level 27: SUMMER',
+        difficulty: 'expert',
+        words: ['SUMMER'],
+        meanings: { 'SUMMER': COMMON_WORD_DICT['SUMMER'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        maxWildcards: 1,
+        description: 'M이 두 번 나오는 SUMMER! 힌트 보석 1개로 도전하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 100
+    },
+    {
+        id: 'mst-3',
+        name: 'Level 28: DUAL [WINTER & SNOW]',
+        difficulty: 'expert',
+        words: ['WINTER', 'SNOW'],
+        meanings: { 'WINTER': COMMON_WORD_DICT['WINTER'], 'SNOW': COMMON_WORD_DICT['SNOW'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        maxWildcards: 1,
+        description: '계절 듀얼 미션! WINTER와 SNOW를 차례로 완성하세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 100
+    },
+    {
+        id: 'mst-4',
+        name: 'Level 29: TEACHER',
+        difficulty: 'expert',
+        words: ['TEACHER'],
+        meanings: { 'TEACHER': COMMON_WORD_DICT['TEACHER'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        maxWildcards: 1,
+        description: '7글자 TEACHER! 가장 긴 단어에 도전해 보세요.',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 100
+    },
+    {
+        id: 'mst-5',
+        name: 'Level 30: ELEPHANT',
+        difficulty: 'expert',
+        words: ['ELEPHANT'],
+        meanings: { 'ELEPHANT': COMMON_WORD_DICT['ELEPHANT'] },
+        dummyLetters: [],
+        extraDummies: 2,
+        maxWildcards: 1,
+        description: '최종 보스! 8글자 ELEPHANT를 완성하면 보석 마스터!',
+        gridSize: 8,
+        targetSwapDistance: 3,
+        timeLimit: 100
     }
 ];
 
 class LevelManager {
     constructor() {
-        this.storageKey = 'gem_word_missions_v3';
+        this.storageKey = 'gem_word_missions_v4';
+        this.legacyKey = 'gem_word_missions_v3';
         this.missions = this.loadMissions();
     }
 
     loadMissions() {
         try {
-            const saved = localStorage.getItem(this.storageKey);
+            let saved = localStorage.getItem(this.storageKey);
+            // 예전(v3) 저장본: 선생님이 직접 만든 코스(custom-)가 있을 때만 그대로 이어 씀
+            if (!saved) {
+                const legacy = localStorage.getItem(this.legacyKey);
+                if (legacy && legacy.includes('"custom-')) saved = legacy;
+            }
             if (saved) {
                 const parsed = JSON.parse(saved);
                 if (Array.isArray(parsed) && parsed.length > 0) {
