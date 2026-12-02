@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>듣고 쓰기 · Fun English</title>
+<link rel="stylesheet" href="../css/clay-theme.css">
+<link rel="stylesheet" href="listen.css">
+</head>
+<body>
+
+<!-- ===== 그림 모음 (선 아이콘, 이모지 대신) ===== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M3.5 9h4l5-4v14l-5-4h-4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-8-4.9-8-11A4.5 4.5 0 0 1 12 6.6a4.5 4.5 0 0 1 8 2.9c0 6.1-8 11-8 11z" fill="currentColor"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="currentColor"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2v.5h5V16c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-turtle" viewBox="0 0 24 24"><path d="M3.5 15.5h14a7 7 0 0 0-14 0z" fill="currentColor" fill-opacity=".25"/><path d="M3.5 15.5h14a7 7 0 0 0-14 0zM17.5 13.5c.5-2 2-3 3.5-2.4.6 1.6-.6 3.2-2.6 3.4M6 15.5l-1 3M15 15.5l1 3M9 9.5l1.5 3M12.5 9.5l-1.5 3"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v5h5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.5M4 12h.5M4 18h.5" stroke-width="3.5"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M13 4H5v16h8M10 12h11M17 8l4 4-4 4"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.5"/></symbol>
+    <symbol id="i-del" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></symbol>
+
+    <!-- 성공: 트로피 -->
+    <symbol id="art-win" viewBox="0 0 120 96">
+      <g stroke="#1f2547" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M42 8h36v22a18 18 0 0 1-36 0z" fill="#f5b83d"/>
+        <path d="M42 14H32v5a10 10 0 0 0 10 10M78 14h10v5a10 10 0 0 1-10 10" fill="none"/>
+        <rect x="54" y="48" width="12" height="14" fill="#f5b83d"/>
+        <rect x="40" y="64" width="40" height="16" rx="6" fill="#ff5fa2"/>
+        <path d="M60 15l2.6 5.4 5.9.8-4.3 4 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4 5.9-.8z" fill="#fff" stroke-width="2.5"/>
+        <path d="M100 18l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z" fill="#7c5cff" stroke-width="2.5"/>
+        <path d="M18 40l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z" fill="#14b8a6" stroke-width="2.5"/>
+      </g>
+    </symbol>
+    <!-- 실패: 금 간 하트 -->
+    <symbol id="art-lose" viewBox="0 0 120 96">
+      <g stroke="#1f2547" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M58 84S22 62 22 34a17 17 0 0 1 34-6l-6 12 10 8-6 12 8 10z" fill="#ff5fa2"/>
+        <path d="M64 84s34-22 34-50a17 17 0 0 0-32-7l-4 9 8 9-6 11 6 12z" fill="#ff5fa2"/>
+      </g>
+      <ellipse cx="34" cy="32" rx="3" ry="6" fill="#fff" opacity=".8"/>
+    </symbol>
+    <!-- 시작 화면: 스피커 -->
+    <symbol id="art-listen" viewBox="0 0 120 96">
+      <g stroke="#1f2547" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M18 38h14l20-16v52L32 58H18z" fill="#7c5cff" stroke-width="3"/>
+        <g fill="none" stroke-width="5"><path d="M65 37c6 7 6 15 0 22"/><path d="M76 28c11 11 11 29 0 40"/><path d="M87 19c16 16 16 42 0 58"/></g>
+      </g>
+      <ellipse cx="25" cy="44" rx="2.4" ry="4" fill="#fff" opacity=".8"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main id="screens">
+
+<!-- ===== 1. 시작: 학기·단계 고르기 ===== -->
+<section id="s-start" class="screen active" aria-labelledby="start-title">
+  <div class="page">
+    <div class="head">
+      <svg class="head__art" viewBox="0 0 120 96" aria-hidden="true"><use href="#art-listen"/></svg>
+      <div class="head__text">
+        <p class="tag" lang="en">03 LISTEN &amp; TYPE</p>
+        <h1 class="h-xl" id="start-title">듣고 쓰기</h1>
+        <p class="lead" id="hello">하늘에서 내려오는 단어를 듣고, 들은 영어 단어를 써요!</p>
+      </div>
+      <p class="mode" id="practice-tag" hidden>연습 모드</p>
+    </div>
+
+    <p class="notice" id="voice-notice" role="note" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+      <span><b>이 기기에서는 영어 음성이 나오지 않아요.</b> 게임 중에 단어의 첫 글자와 글자 수를 보여 줄게요. (예: <span lang="en">a _ _ _ _</span>)</span>
+    </p>
+
+    <h2 class="sec-h" id="sem-h">학기 고르기</h2>
+    <div class="sems" id="sem-list" role="group" aria-labelledby="sem-h"></div>
+
+    <h2 class="sec-h" id="lv-h">단계 고르기</h2>
+    <div class="levels" id="level-list" role="group" aria-labelledby="lv-h"></div>
+
+    <div class="opts">
+      <button class="opt" id="opt-slow" type="button" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-turtle"/></svg><span>천천히 듣기</span><b class="st">꺼짐</b></button>
+      <button class="opt" id="opt-sfx" type="button" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span>효과음</span><b class="st">켜짐</b></button>
+    </div>
+
+    <div class="start-row">
+      <button class="btn btn--primary btn--xl" id="start-btn" type="button"><span lang="en">START</span><svg class="i i--lg" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      <a class="btn" id="to-main" href="../#/select" target="_top"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span>게임 고르기</span></a>
+    </div>
+    <p class="how">단어를 들으면 아래 알파벳 키보드(또는 컴퓨터 키보드)로 써요. 맞으면 그 줄이 한꺼번에 터져요. 줄을 누르면 다시 들려줘요.</p>
+  </div>
+</section>
+
+<!-- ===== 2. 게임 ===== -->
+<section id="s-game" class="screen game" aria-label="듣고 쓰기 게임">
+  <div class="hud">
+    <button class="btn btn--sm" id="quit" type="button"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg><span>그만</span></button>
+    <p class="hud__lv"><span class="mode" id="hud-level">LV.1</span><span id="hud-sem" class="hud__sem"></span></p>
+    <p class="hearts" id="hearts" aria-label="하트 3개"></p>
+    <p class="chip score" aria-label="점수"><svg class="i i--star" aria-hidden="true"><use href="#i-star"/></svg><span class="num" id="score">0</span></p>
+    <p class="chip qcount"><span class="num" id="qcount">0/8</span><span class="hide-xs">문제</span></p>
+    <button class="btn btn--sm hintbtn" id="hint-btn" type="button"><svg class="i" aria-hidden="true"><use href="#i-bulb"/></svg><span class="hide-xs">첫 글자</span><b class="num" id="hint-left">3</b></button>
+    <button class="btn btn--sm slowbtn" id="slow-btn" type="button" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-turtle"/></svg><span class="hide-xs">천천히</span><b class="st">꺼짐</b></button>
+  </div>
+
+  <div class="sky" id="sky">
+    <i class="cloud c1" aria-hidden="true"></i><i class="cloud c2" aria-hidden="true"></i><i class="cloud c3" aria-hidden="true"></i>
+    <div class="floor" aria-hidden="true"></div>
+    <p class="sky__msg" id="sky-msg" aria-live="polite"></p>
+  </div>
+
+  <div class="bottom">
+    <div class="answer" id="answer-box">
+      <input id="answer" class="answer__input" type="text" inputmode="none" readonly autocomplete="off" autocapitalize="off" spellcheck="false" lang="en" aria-label="들은 영어 단어" placeholder="들은 단어를 써요">
+      <p class="answer__msg" id="answer-msg" aria-live="polite"><svg class="i" aria-hidden="true"><use id="answer-ico" href="#i-x"/></svg><span id="answer-text"></span></p>
+    </div>
+    <div class="kb" id="kb" role="group" aria-label="알파벳 키보드"></div>
+  </div>
+</section>
+
+<!-- ===== 3. 끝난 화면 ===== -->
+<section id="s-end" class="screen" aria-labelledby="end-title">
+  <div class="page page--end">
+    <div class="end-head">
+      <svg class="end-art" viewBox="0 0 120 96" aria-hidden="true"><use id="end-art" href="#art-win"/></svg>
+      <div>
+        <h1 class="h-xl" id="end-title" tabindex="-1"></h1>
+        <p class="end-sub" id="end-sub"></p>
+      </div>
+      <p class="end-total"><span class="num" id="end-score">0</span><small>점</small><span class="sticker" id="end-best" hidden>최고 기록!</span></p>
+    </div>
+    <p class="end-calc" id="end-calc"></p>
+
+    <h2 class="sec-h"><svg class="i ok" aria-hidden="true"><use href="#i-check"/></svg>맞힌 단어 <b class="num" id="ok-count">0</b>개</h2>
+    <div class="wlist" id="ok-list"></div>
+    <h2 class="sec-h"><svg class="i bad" aria-hidden="true"><use href="#i-x"/></svg>놓친 단어 <b class="num" id="miss-count">0</b>개</h2>
+    <div class="wlist" id="miss-list"></div>
+    <p class="how">단어를 누르면 발음을 들을 수 있어요.</p>
+
+    <div class="start-row" id="end-acts">
+      <button class="btn btn--primary btn--xl" id="next-btn" type="button"><span>다음 단계</span><svg class="i i--lg" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      <button class="btn" id="again-btn" type="button"><svg class="i" aria-hidden="true"><use href="#i-retry"/></svg><span>다시 하기</span></button>
+      <button class="btn" id="menu-btn" type="button"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span>단계 고르기</span></button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- 잠깐 멈춤 / 그만하기 -->
+<div id="overlay" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <h2 id="dlg-title" class="dlg-title"></h2>
+    <p id="dlg-text" class="dlg-text"></p>
+    <div class="dlg-acts" id="dlg-acts"></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="../config.js"></script>
+<script src="../js/lib/records.js"></script>
+<script src="../memory/words.js"></script>
+<script src="similar.js"></script>
+<script src="images.js"></script>
+<script src="pick.js"></script>
+<script src="listen.js"></script>
+</body>
+</html>

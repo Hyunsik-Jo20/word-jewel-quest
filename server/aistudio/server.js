@@ -13,8 +13,9 @@
 // API (모든 응답에 Access-Control-Allow-Origin: *)
 //   POST /api/record                         본문: 기록 JSON 문자열 (Content-Type: text/plain)
 //   GET  /api/records?code=교사코드           { ok:true, records:[...] } | { ok:false, error:'BAD_CODE' }
-//   GET  /api/player?student=4-2-07&game=memory   { ok:true, progress:{ '3-1':{ cleared, best:{ 1:점수 } } } }
+//   GET  /api/player?student=4-2-07&game=memory   { ok:true, progress:{ '3-1':{ cleared, best:{ 1:점수 } } } }  (game: memory | listen)
 //   GET  /api/rank?game=memory&sem=3-1       { ok:true, list:[{ student, cleared, total }] } (최대 40명)
+// 게임: memory(카드 뒤집기) | jewel(보석 게임) | listen(듣고 쓰기). listen은 놓친 단어(missed)를 함께 보낸다.
 //   GET  /api/health                         { ok:true }   (?sheet=1 을 붙이면 시트 연결까지 확인)
 //
 // 개인정보: 학생은 학년·반·번호(학생 ID)만 받는다. 이름·계정은 받지 않는다.
@@ -33,13 +34,16 @@ const STUDENT_LIMIT_PER_MIN = 30; // 학생 한 명이 1분에 남길 수 있는
 const CODE_LOCK_MS = 2 * 60 * 1000; // 교사 코드 10번 틀리면 2분 잠금(같은 학교 IP라 선생님도 막히지 않게 짧게)
 
 const TAB = '기록';
-const HEADER = ['시간', '학생', '학년', '반', '번호', '게임', '학기', '단계', '미션', '단어', '점수', '결과', '걸린시간', '움직임'];
+// 열 순서를 바꾸지 않는다. 새 열은 맨 끝에만 더한다(예전 시트에는 머리글만 덧붙임).
+const HEADER = ['시간', '학생', '학년', '반', '번호', '게임', '학기', '단계', '미션', '단어', '점수', '결과', '걸린시간', '움직임', '놓친단어'];
+const LAST_COL = String.fromCharCode(64 + HEADER.length); // 'O'
 const CACHE_MS = 30 * 1000;      // 읽기 API는 시트를 30초에 한 번만 읽는다
 const WRITE_GAP_MS = MEMORY_STORE ? 0 : 1100; // 시트 쓰기는 1.1초에 한 번씩 모아서 (구글 시트 쓰기 한도: 분당 60번)
 const RANK_MAX = 40;
 
 const STUDENT_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
-const GAMES = ['memory', 'jewel'];
+const GAMES = ['memory', 'jewel', 'listen'];
+const MISSED_RE = /^[a-z ,]*$/; // 놓친 단어: 소문자 영어 단어를 , 로 (최대 200자)
 
 // ---------------------------------------------------------------------------
 // 값 다듬기
@@ -106,10 +110,12 @@ function cleanRecord(body) {
   const score = intIn(body.score, 0, 1000000);
   const seconds = body.seconds === undefined ? 0 : intIn(body.seconds, 0, 86400);
   const moves = body.moves === undefined ? 0 : intIn(body.moves, 0, 100000);
-  if (sem === null || level === null || mission === null || words === null || score === null || seconds === null || moves === null) {
+  const missed = textIn(typeof body.missed === 'string' ? body.missed.toLowerCase() : body.missed, 200, MISSED_RE);
+  if (sem === null || level === null || mission === null || words === null || score === null || seconds === null || moves === null
+    || missed === null) {
     return { error: 'BAD_VALUE' };
   }
-  if (body.game === 'memory' && !sem) return { error: 'BAD_VALUE' };
+  if ((body.game === 'memory' || body.game === 'listen') && !sem) return { error: 'BAD_VALUE' };
   // 시각: 게임이 끝난 때(인터넷이 끊겨 늦게 온 기록도 그때 시각). 이상하면 서버 시각
   const now = Date.now();
   let tsMs = Date.parse(typeof body.ts === 'string' ? body.ts : '');
@@ -119,7 +125,7 @@ function cleanRecord(body) {
     record: {
       student: s.student, grade: s.grade, cls: s.cls, num: s.num,
       game: body.game, sem, level, mission, words: words.toUpperCase(),
-      score, cleared: body.cleared === true, seconds, moves,
+      score, cleared: body.cleared === true, seconds, moves, missed,
       ts: kstIso(tsMs),
     },
     rid,
@@ -129,7 +135,7 @@ function cleanRecord(body) {
 function toRow(r) {
   return [
     kstText(Date.parse(r.ts)), r.student, r.grade, r.cls, r.num, r.game, r.sem, r.level,
-    r.mission, r.words, r.score, r.cleared ? '성공' : '실패', r.seconds, r.moves,
+    r.mission, r.words, r.score, r.cleared ? '성공' : '실패', r.seconds, r.moves, r.missed || '',
   ];
 }
 
@@ -145,6 +151,7 @@ function fromRow(row) {
     game, sem: String(row[6] == null ? '' : row[6]).trim(), level: num(row[7]),
     mission: String(row[8] == null ? '' : row[8]).trim(), words: String(row[9] == null ? '' : row[9]).trim(),
     score: num(row[10]), cleared: String(row[11]).trim() === '성공', seconds: num(row[12]), moves: num(row[13]),
+    missed: (() => { const m = String(row[14] == null ? '' : row[14]).trim().toLowerCase().slice(0, 200); return MISSED_RE.test(m) ? m : ''; })(),
     ts,
   };
 }
@@ -188,7 +195,8 @@ function createSheetStore() {
     return sheetsApi;
   }
 
-  // 처음 한 번: '기록' 탭과 머리글이 없으면 만든다
+  // 처음 한 번: '기록' 탭과 머리글이 없으면 만든다.
+  // 예전 시트(머리글 14칸, '움직임'까지)는 기록은 그대로 두고 끝에 '놓친단어' 머리글만 덧붙인다.
   function ensureTab() {
     if (!ready) {
       ready = (async () => {
@@ -201,12 +209,18 @@ function createSheetStore() {
             requestBody: { requests: [{ addSheet: { properties: { title: TAB, gridProperties: { frozenRowCount: 1 } } } }] },
           });
         }
-        const head = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: range('A1:N1') });
+        const head = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: range(`A1:${LAST_COL}1`) });
         const first = (head.data.values && head.data.values[0]) || [];
         if (!first.length) {
           await sheets.spreadsheets.values.update({
-            spreadsheetId: SHEET_ID, range: range('A1:N1'), valueInputOption: 'RAW',
+            spreadsheetId: SHEET_ID, range: range(`A1:${LAST_COL}1`), valueInputOption: 'RAW',
             requestBody: { values: [HEADER] },
+          });
+        } else if (first.length < HEADER.length) {
+          const from = String.fromCharCode(65 + first.length);
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID, range: range(`${from}1:${LAST_COL}1`), valueInputOption: 'RAW',
+            requestBody: { values: [HEADER.slice(first.length)] },
           });
         }
       })().catch((err) => { ready = null; throw err; });
@@ -220,14 +234,14 @@ function createSheetStore() {
       await ensureTab();
       // RAW: 적은 글자 그대로 저장 ('3-1'이 날짜로, '='로 시작하는 글자가 수식으로 바뀌지 않게)
       await api().spreadsheets.values.append({
-        spreadsheetId: SHEET_ID, range: range('A:N'), valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+        spreadsheetId: SHEET_ID, range: range(`A:${LAST_COL}`), valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
         requestBody: { values: newRows },
       });
     },
     async readRows() {
       await ensureTab();
       const res = await api().spreadsheets.values.get({
-        spreadsheetId: SHEET_ID, range: range('A2:N'),
+        spreadsheetId: SHEET_ID, range: range(`A2:${LAST_COL}`),
         valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'FORMATTED_STRING',
       });
       return res.data.values || [];
@@ -458,7 +472,7 @@ app.get('/api/records', async (req, res) => {
   }
 });
 
-// 한 학생의 진행 (카드 뒤집기: 학기별 깬 단계·최고 점수)
+// 한 학생의 진행 (카드 뒤집기·듣고 쓰기: 학기별 깬 단계·최고 점수)
 app.get('/api/player', async (req, res) => {
   const s = parseStudent(req.query.student);
   const game = String(req.query.game || 'memory');

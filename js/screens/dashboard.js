@@ -18,13 +18,15 @@ const GAME_FILTERS = [
   { id: 'all', label: '모든 게임' },
   { id: 'memory', label: '카드 뒤집기' },
   { id: 'jewel', label: '보석 게임' },
+  { id: 'listen', label: '듣고 쓰기' },
 ];
 const SERIES = [
   { key: 'memory', label: '카드 뒤집기', cls: 'c-memory' },
   { key: 'jewel', label: '보석 게임', cls: 'c-jewel' },
+  { key: 'listen', label: '듣고 쓰기', cls: 'c-listen' },
 ];
-const GAME_NAME = { memory: '카드 뒤집기', jewel: '보석 게임' };
-const GAME_SHORT = { memory: '카드', jewel: '보석' };
+const GAME_NAME = { memory: '카드 뒤집기', jewel: '보석 게임', listen: '듣고 쓰기' };
+const GAME_SHORT = { memory: '카드', jewel: '보석', listen: '듣기' };
 const COLUMNS = [
   { key: 'num', label: '번호', dir: 'asc' },
   { key: 'student', label: '학생', dir: 'asc' },
@@ -154,7 +156,7 @@ function chartLegend(daily) {
 }
 
 function dayChart(daily, width, nowMs, data) {
-  const totals = daily.map((d) => d.memory + d.jewel);
+  const totals = daily.map((d) => SERIES.reduce((sum, s) => sum + (d[s.key] || 0), 0));
   const sum = totals.reduce((a, b) => a + b, 0);
   const peak = totals.indexOf(Math.max(...totals));
   const parts = SERIES.map((s) => `${s.label} ${daily.reduce((a, d) => a + d[s.key], 0)}판`).join(', ');
@@ -165,6 +167,15 @@ function dayChart(daily, width, nowMs, data) {
     days: daily, series: SERIES, width, titleId: 'day-chart-t', descId: 'day-chart-d',
     title: '최근 14일 날짜별 판 수', desc, todayKey: data.dayKey(nowMs),
   });
+}
+
+// 자주 틀린 단어 (듣고 쓰기의 놓친 단어, 반·기간 거르기 적용). 단어를 누르면 발음(app.js의 data-speak)
+function missedPanel(list) {
+  if (!list.length) {
+    return html`<p class="miss__empty">아직 놓친 단어가 없어요. 학생이 듣고 쓰기를 한 판 끝내면 여기에 보여요.</p>`;
+  }
+  const max = list[0].count || 1;
+  return html`<ol class="misslist">${list.map((m, i) => html`<li><span class="misslist__rank num" aria-hidden="true">${i + 1}</span><button type="button" class="misslist__word" data-speak="${m.word}" aria-label="${m.word} 발음 듣기, ${m.count}번 놓침, 학생 ${m.students}명">${icon('i-speaker')}<span lang="en">${m.word}</span></button><span class="misslist__bar" aria-hidden="true"><i style="width:${Math.max(6, Math.round((m.count / max) * 100))}%"></i></span><span class="misslist__n" aria-hidden="true"><b class="num">${formatNumber(m.count)}</b>번 · ${formatNumber(m.students)}명</span></li>`)}</ol>`;
 }
 
 function memoryText(best) {
@@ -212,6 +223,10 @@ function cells(total, on, label, extra = '') {
 
 function recordWhat(r) {
   if (r.game === 'memory') return `${r.sem} · ${r.level}단계`;
+  if (r.game === 'listen') {
+    const n = r.missed ? r.missed.split(',').length : 0;
+    return `${r.sem} · ${r.level}단계${n ? ` · 놓친 단어 ${n}개` : ''}`;
+  }
   return `미션 ${r.level}${r.words ? ` · ${r.words.replace(/&/g, ' & ')}` : ''}`;
 }
 
@@ -242,6 +257,10 @@ function detailMarkup(det, nowMs) {
           </ul>
           <p class="prog__title"><i class="sw c-jewel" aria-hidden="true"></i>보석 게임 <small>가장 높이 깬 미션</small></p>
           <div class="jewel-prog">${cells(det.jewel.total, det.jewel.best, `${det.jewel.total}개 미션 중 ${det.jewel.best}번째까지 깸`, ' cells--many')}<b class="num">${det.jewel.best} / ${det.jewel.total}</b></div>
+          <p class="prog__title"><i class="sw c-listen" aria-hidden="true"></i>듣고 쓰기 <small>학기별로 깬 단계 (5단계)</small></p>
+          <ul class="semlist">
+            ${det.listen.map((m) => html`<li><span class="prog-tag">${m.sem}</span>${cells(5, m.cleared, `듣고 쓰기 ${m.sem} 학기 5단계 중 ${m.cleared}단계 깸`, ' cells--listen')}<b class="num">${m.cleared}/5</b></li>`)}
+          </ul>
         </div>
 
         <h3 class="mini-h">최근 기록 <small>${det.recent.length}개</small></h3>
@@ -313,6 +332,14 @@ export function view(d, ctx) {
           <div class="win__body chart-box">
             <div class="sec-head"><h2 class="sec-title" id="chart-h">최근 14일 판 수</h2><ul class="legend" id="chart-legend">${chartLegend(sum.daily)}</ul></div>
             <div class="chart-wrap" id="day-chart">${dayChart(sum.daily, 720, nowMs, data)}</div>
+          </div>
+        </section>
+
+        <section class="win" aria-labelledby="miss-h">
+          ${winBar('WORDS.EXE')}
+          <div class="win__body miss-box">
+            <div class="sec-head"><h2 class="sec-title" id="miss-h">자주 틀린 단어</h2><p class="miss__note">듣고 쓰기에서 놓친 횟수 · 상위 10개 · 반·기간 거르기 적용 · 단어를 누르면 발음</p></div>
+            <div id="miss-box">${missedPanel(data.missedWords(d.records, d.filters, nowMs))}</div>
           </div>
         </section>
 
@@ -393,6 +420,7 @@ export function mount(root, d, ctx) {
     $('#dash-range').textContent = rangeText(state.filters, options, nowMs, data);
     $('#kpis').innerHTML = String(kpis(summary.summary));
     $('#chart-legend').innerHTML = String(chartLegend(summary.daily));
+    $('#miss-box').innerHTML = String(missedPanel(data.missedWords(state.records, state.filters, nowMs)));
     renderDayChart();
     renderTable();
   }

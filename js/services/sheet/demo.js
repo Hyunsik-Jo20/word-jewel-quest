@@ -19,6 +19,14 @@ const JEWEL_MISSIONS = [
 // 카드 뒤집기 단계별 단어 수·제한 시간 (memory/index.html의 LEVELS)
 const MEMORY_LEVELS = { 1: [2, 50], 2: [3, 75], 3: [4, 100], 4: [5, 125], 5: [8, 200] };
 
+// 듣고 쓰기 단계별 문제 수·떨어지는 시간(초) (listen/listen.js의 LEVELS)
+const LISTEN_LEVELS = { 1: [8, 14], 2: [10, 12], 3: [12, 10], 4: [14, 9], 5: [16, 8] };
+// 예시 놓친 단어 (memory/words.js의 4학년 단어). 앞쪽 단어일수록 자주 놓치게 해서 '자주 틀린 단어'가 그럴듯하게 보이게
+const LISTEN_WORDS = {
+  '4-1': ['climb', 'turtle', 'flower', 'cloud', 'rabbit', 'leaf', 'swim', 'ride', 'bird', 'park', 'kite', 'rain', 'snow', 'sing', 'fly', 'duck', 'fish', 'tree', 'sun', 'bike'],
+  '4-2': ['shoes', 'carrot', 'wear', 'tomato', 'socks', 'wash', 'train', 'shirt', 'pants', 'coat', 'cook', 'rice', 'boat', 'pizza', 'buy', 'make', 'hat', 'egg', 'bus', 'car'],
+};
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -55,7 +63,8 @@ export function demoRecords(nowMs = Date.now()) {
 
     const memoryPlays = (ws.plays.memory || 0) + Math.floor(rnd() * 6);
     const jewelPlays = (ws.plays.jewel || 0) + Math.floor(rnd() * 5);
-    const total = memoryPlays + jewelPlays;
+    const listenPlays = (ws.plays.listen || 0) + Math.floor(rnd() * 4);
+    const total = memoryPlays + jewelPlays + listenPlays;
     if (!total) continue;
 
     // 판마다 시각: 마지막 판은 위 시각, 나머지는 그 전 3주 안 수업 시간(9~16시)
@@ -65,13 +74,14 @@ export function demoRecords(nowMs = Date.now()) {
       times.push(day + (9 * 60 + Math.floor(rnd() * 420)) * 60000);
     }
     times.sort((a, b) => a - b);
-    const games = [...Array(memoryPlays).fill('memory'), ...Array(jewelPlays).fill('jewel')];
+    const games = [...Array(memoryPlays).fill('memory'), ...Array(jewelPlays).fill('jewel'), ...Array(listenPlays).fill('listen')];
     for (let i = games.length - 1; i > 0; i -= 1) { // 섞기
       const j = Math.floor(rnd() * (i + 1));
       [games[i], games[j]] = [games[j], games[i]];
     }
 
     const memory = { '4-1': 0, '4-2': 0 };
+    const listen = { '4-1': 0, '4-2': 0 };
     let jewelLevel = 0;
     games.forEach((game, i) => {
       const t = Math.min(times[i], nowMs - 60000);
@@ -88,6 +98,25 @@ export function demoRecords(nowMs = Date.now()) {
           ...base, sem, level, mission: '', words: '',
           score: found * 10 + Math.max(0, found - 1) * Math.floor(rnd() * 5) + left,
           cleared, seconds: limit - left, moves: found + Math.floor(rnd() * n * 2),
+        });
+      } else if (game === 'listen') {
+        const sem = i < games.length / 2 && listen['4-1'] < 5 ? '4-1' : '4-2';
+        const level = Math.min(5, listen[sem] + 1);
+        const [n, fall] = LISTEN_LEVELS[level];
+        // 놓친 단어: 실패한 판은 3개(하트 3개), 성공한 판은 0~2개. 목록 앞쪽 단어일수록 자주 놓침
+        const cleared = rnd() < accuracy - (level - 1) * 0.04;
+        const want = cleared ? Math.min(2, Math.floor(rnd() * (7 - accuracy * 5))) : 3;
+        const list = LISTEN_WORDS[sem];
+        const misses = new Set();
+        for (let k = 0; misses.size < want && k < 40; k += 1) misses.add(list[Math.floor((rnd() ** 2.2) * list.length)]);
+        const missed = [...misses];
+        if (cleared) listen[sem] = Math.max(listen[sem], level);
+        const answered = cleared ? n - missed.length : Math.floor(rnd() * (n - 3)) + 1;
+        out.push({
+          ...base, sem, level, mission: '', words: '',
+          score: answered * (100 + 15 + Math.floor(rnd() * 30)),
+          cleared, seconds: Math.round(n * fall * 0.55 + rnd() * 20), moves: answered + Math.floor(rnd() * 4),
+          missed: missed.join(','),
         });
       } else {
         const index = Math.min(JEWEL_MISSIONS.length - 1, jewelLevel);

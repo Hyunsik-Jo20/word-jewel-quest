@@ -1,4 +1,4 @@
-// 게임 기록 보내기 (포털·카드 뒤집기·보석 게임이 함께 쓰는 일반 <script>, ES 모듈 아님).
+// 게임 기록 보내기 (포털·카드 뒤집기·보석 게임·듣고 쓰기가 함께 쓰는 일반 <script>, ES 모듈 아님).
 // - 불러오는 순서: config.js → 이 파일 → 게임 코드. window.FunEngRecords 하나만 만든다.
 // - 서버 주소(RECORD_URL)가 비어 있으면 아무것도 보내지 않는다(체험 모드). 기록은 이 기기 기록에만 남긴다.
 // - 보낼 기록은 이 기기(localStorage) 대기열에 먼저 넣고 보낸다. 인터넷이 끊기면 다음에 다시 보낸다(최대 300줄).
@@ -8,7 +8,10 @@
   'use strict';
 
   var ID_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
+  var GAMES = ['memory', 'jewel', 'listen']; // 서버 server/aistudio/server.js의 GAMES와 같게
   var QUEUE_KEY = 'funeng.records.queue';     // 아직 못 보낸 기록
+  var PARK_KEY = 'funeng.records.parked';    // 서버가 아직 모르는 게임의 기록(서버 재배포 뒤 다시 보냄)
+  var parkedRestored = false;
   var HISTORY_KEY = 'funeng.records.history'; // 이 기기에서 한 기록(게임 선택 화면의 내 기록)
   var MAX_ROWS = 300;
   var POST_TIMEOUT = 20000; // 서버가 잠들어 있다 깨어날 때(콜드 스타트)를 생각해 넉넉히
@@ -101,7 +104,7 @@
     f = f || {};
     var s = parseStudent(f.student);
     if (!s) return null;
-    if (f.game !== 'memory' && f.game !== 'jewel') return null;
+    if (GAMES.indexOf(f.game) < 0) return null;
     return {
       student: s.student, grade: s.grade, cls: s.cls, num: s.num,
       game: f.game,
@@ -113,6 +116,8 @@
       cleared: f.cleared === true,
       seconds: int(f.seconds, 0, 86400),
       moves: int(f.moves, 0, 100000),
+      // 놓친 단어(듣고 쓰기): 소문자 영어 단어를 ,로 이음. 최대 200자
+      missed: text(String(f.missed == null ? '' : f.missed).toLowerCase(), 200, /^[a-z ,]*$/),
       ts: kstIso(new Date()),
       rid: randomId() // 같은 기록을 두 번 보냈을 때 서버가 한 번만 적도록
     };
@@ -152,6 +157,15 @@
   // 여러 화면(포털·게임 iframe)이 같은 대기열을 함께 쓰므로, 되도록 한 화면만 보내도록 잠근다.
   function flush() {
     var base = url();
+    if (base && !parkedRestored) {
+      // 화면을 열 때 한 번: 보관해 둔(서버가 몰랐던) 기록을 대기열 뒤에 다시 넣는다
+      parkedRestored = true;
+      var parked = readList(PARK_KEY);
+      if (parked.length) {
+        writeList(PARK_KEY, []);
+        writeList(QUEUE_KEY, readList(QUEUE_KEY).concat(parked).slice(-300));
+      }
+    }
     if (!base || flushing || !readList(QUEUE_KEY).length) return Promise.resolve();
     flushing = true;
     var run = function () { return drain(base); };
@@ -183,9 +197,21 @@
       // 저장됨(2xx) 또는 값이 잘못돼 다시 보내도 안 되는 줄(400)만 대기열에서 뺀다.
       // 서버가 바쁘거나(429) 오류(5xx)면 남겨 두고 잠시 뒤 다시 보낸다.
       if (!(res.ok || res.status === 400)) { retryLater(); return; }
-      // 그 사이 다른 화면이 대기열을 바꿨을 수 있으니 다시 읽어서 이 줄만 뺀다
-      writeList(QUEUE_KEY, readList(QUEUE_KEY).filter(function (r) { return !r || r.rid !== rec.rid; }));
-      return drain(base);
+      var drop = function () {
+        // 그 사이 다른 화면이 대기열을 바꿨을 수 있으니 다시 읽어서 이 줄만 뺀다
+        writeList(QUEUE_KEY, readList(QUEUE_KEY).filter(function (r) { return !r || r.rid !== rec.rid; }));
+      };
+      if (res.status !== 400) { drop(); return drain(base); }
+      // 400 중 BAD_GAME은 '서버가 아직 이 게임을 모름'(새 게임을 넣고 서버를 다시 배포하기 전).
+      // 버리지 않고 따로 보관했다가 다음에 화면을 열 때 다시 보낸다. 다른 줄은 막지 않는다.
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        if (j && j.error === 'BAD_GAME') {
+          var parked = readList(PARK_KEY); parked.push(rec);
+          writeList(PARK_KEY, parked.slice(-300));
+        }
+        drop();
+        return drain(base);
+      });
     }, function (err) { retryLater(); throw err; });
   }
   var retryTimer = 0;

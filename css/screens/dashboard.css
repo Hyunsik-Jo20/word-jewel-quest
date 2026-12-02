@@ -1,6 +1,7 @@
 /* ===== 5. 교사 대시보드 (spec 14장: 반 차트 + 학생 목록 + 학생 상세) =====
    데스크톱 2단(왼쪽 차트·목록 / 오른쪽 학생 상세), 1100px 이하 1단(상세가 목록 아래). */
 .dash{--memory-ink:#a86f0c; /* 카드 뒤집기 선 색: 노랑을 진하게(흰 바탕 대비 3:1 이상) */
+  --listen-ink:#5a3ed9; /* 듣고 쓰기 선 색: 보라를 진하게 */
   flex:1;width:100%;max-width:1480px;margin:0 auto;padding:28px var(--gut) 64px}
 
 /* 체험 모드 띠 */
@@ -63,6 +64,7 @@
 i.sw{display:inline-block;flex:none;width:14px;height:14px;border:1.5px solid rgba(31,37,71,.4);border-radius:4px}
 i.sw.c-memory{background:var(--yellow)}
 i.sw.c-jewel{background:var(--night)}
+i.sw.c-listen{background:var(--cobalt)}
 
 /* SVG 차트 (js/ui/charts.js) */
 .chart-box{padding:18px 20px 12px}
@@ -80,15 +82,19 @@ i.sw.c-jewel{background:var(--night)}
 .ch-bar{stroke:rgba(31,37,71,.4);stroke-width:1}
 .ch-bar.c-memory{fill:var(--yellow)}
 .ch-bar.c-jewel{fill:var(--night)}
+.ch-bar.c-listen{fill:var(--cobalt)}
 .ch-line{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
 .ch-line.c-memory{stroke:var(--memory-ink)}
 .ch-line.c-jewel{stroke:var(--night-ink)}
+.ch-line.c-listen{stroke:var(--listen-ink)}
 .ch-dot{stroke:var(--ink);stroke-width:1.5}
 .ch-dot.c-memory{fill:var(--yellow)}
 .ch-dot.c-jewel{fill:var(--night)}
+.ch-dot.c-listen{fill:var(--cobalt)}
 .ch-dot.is-fail{fill:#fff;stroke-width:2.5}
 .ch-dot.is-fail.c-memory{stroke:var(--memory-ink)}
 .ch-dot.is-fail.c-jewel{stroke:var(--night-ink)}
+.ch-dot.is-fail.c-listen{stroke:var(--listen-ink)}
 
 /* 학생 목록 표 */
 .tbl{padding:18px 18px 14px}
@@ -118,7 +124,27 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
 .gtag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;color:var(--ink);font-size:12px;font-weight:700;vertical-align:1px}
 .gtag--memory{background:var(--yellow)}
 .gtag--jewel{background:var(--night)}
+.gtag--listen{background:var(--cobalt);color:#fff}
 .prog-tag{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:8px;background:var(--paper-3);font:600 13px/1.5 var(--f-dot)}
+
+/* 자주 틀린 단어 (듣고 쓰기) */
+.miss-box{padding:18px 20px 16px}
+.miss__note{font-weight:600;font-size:14px;color:var(--ink-2)}
+.miss__empty{padding:14px 4px;font-weight:600;color:var(--ink-2)}
+.misslist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px}
+.misslist li{display:grid;grid-template-columns:24px 150px minmax(32px,1fr) auto;align-items:center;gap:8px;min-width:0}
+.misslist__rank{font-weight:700;font-size:15px;color:var(--ink-2);text-align:right}
+.misslist__word{justify-self:start;max-width:100%;overflow:hidden;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px 4px 10px;border:2px solid var(--line-c);border-radius:999px;background:#fff;
+  font:600 19px/1 var(--f-dot);color:var(--ink);box-shadow:0 3px 0 rgba(31,37,71,.1);transition:transform var(--t-fast)}
+.misslist__word .i{width:18px;height:18px;color:var(--cobalt)}
+.misslist__word:active{transform:translateY(2px)}
+@media (hover:hover){
+  .misslist__word:hover{border-color:var(--cobalt)}
+}
+.misslist__bar{height:10px;border-radius:999px;background:var(--paper-3);overflow:hidden}
+.misslist__bar i{display:block;height:100%;border-radius:999px;background:var(--cobalt)}
+.misslist__n{font-weight:700;font-size:14px;color:var(--ink-2);white-space:nowrap}
+.misslist__n b{color:var(--ink);font-size:17px;margin-right:1px}
 
 /* 학생 상세 */
 /* 넓은 화면: 화면 높이에 맞춰 붙어 있고, 내용이 길면 창 안에서 스크롤 */
@@ -152,6 +178,7 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
 .cells--many{grid-template-columns:repeat(15,minmax(0,1fr));gap:3px}
 .cells--many i{height:13px;border-radius:4px}
 .cells--many i.on{background:var(--night)}
+.cells--listen i.on{background:var(--cobalt)}
 .jewel-prog{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
 .jewel-prog b{font-family:var(--f-dot);white-space:nowrap}
 .recent{display:grid;gap:6px}
@@ -183,6 +210,7 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
 }
 @media (max-width:900px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .misslist{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){
   .dash{padding-top:20px}
@@ -193,7 +221,7 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
   .kpi{padding:14px}
   .kpi__big{font-size:32px}
   .kpi__game svg{width:48px;height:38px}
-  .chart-box,.tbl,.detail__body{padding:14px}
+  .chart-box,.tbl,.detail__body,.miss-box{padding:14px}
 }
 @media (max-width:420px){
   .recent li{grid-template-columns:auto minmax(0,1fr) auto auto;row-gap:2px}
