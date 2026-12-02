@@ -60,9 +60,9 @@
 /* 범례·색 견본 (색만으로 구분하지 않게 글자·수치와 함께) */
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-weight:700;font-size:14px}
 .legend li{display:inline-flex;align-items:center;gap:6px}
-.sw{display:inline-block;flex:none;width:14px;height:14px;border:1.5px solid rgba(31,37,71,.4);border-radius:4px}
-.sw.c-memory{background:var(--yellow)}
-.sw.c-jewel{background:var(--night)}
+i.sw{display:inline-block;flex:none;width:14px;height:14px;border:1.5px solid rgba(31,37,71,.4);border-radius:4px}
+i.sw.c-memory{background:var(--yellow)}
+i.sw.c-jewel{background:var(--night)}
 
 /* SVG 차트 (js/ui/charts.js) */
 .chart-box{padding:18px 20px 12px}
