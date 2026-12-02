@@ -14,8 +14,7 @@ window.LISTEN_IMAGES = [
   // 4-1 (20개)
   'bird', 'fish', 'rabbit', 'duck', 'turtle', 'tree', 'flower', 'leaf', 'sun', 'cloud',
   'rain', 'snow', 'park', 'bike', 'kite', 'fly', 'swim', 'climb', 'ride', 'sing',
-  // 4-2 (지금 4개)
-  'shirt', 'shoes', 'hat', 'coat'
-  // 4-2 그림을 만들면 위 줄 끝에 쉼표를 붙이고 아래 단어를 옮겨 적으세요(11개 예정):
-  // 'socks', 'pants', 'pizza', 'rice', 'egg', 'carrot', 'tomato', 'bus', 'car', 'train', 'boat'
+  // 4-2 (15개 — shirt·shoes·hat·coat는 Canva, 나머지 11개는 ChatGPT로 같은 화풍)
+  'shirt', 'shoes', 'hat', 'coat', 'socks', 'pants', 'pizza', 'rice', 'egg', 'carrot',
+  'tomato', 'bus', 'car', 'train', 'boat'
 ];
