@@ -19,14 +19,16 @@ const GAME_FILTERS = [
   { id: 'memory', label: '카드 뒤집기' },
   { id: 'jewel', label: '보석 게임' },
   { id: 'listen', label: '듣고 쓰기' },
+  { id: 'speed', label: '스피드 퀴즈' },
 ];
 const SERIES = [
   { key: 'memory', label: '카드 뒤집기', cls: 'c-memory' },
   { key: 'jewel', label: '보석 게임', cls: 'c-jewel' },
   { key: 'listen', label: '듣고 쓰기', cls: 'c-listen' },
+  { key: 'speed', label: '스피드 퀴즈', cls: 'c-speed' },
 ];
-const GAME_NAME = { memory: '카드 뒤집기', jewel: '보석 게임', listen: '듣고 쓰기' };
-const GAME_SHORT = { memory: '카드', jewel: '보석', listen: '듣기' };
+const GAME_NAME = { memory: '카드 뒤집기', jewel: '보석 게임', listen: '듣고 쓰기', speed: '스피드 퀴즈' };
+const GAME_SHORT = { memory: '카드', jewel: '보석', listen: '듣기', speed: '퀴즈' };
 const COLUMNS = [
   { key: 'num', label: '번호', dir: 'asc' },
   { key: 'student', label: '학생', dir: 'asc' },
@@ -169,13 +171,13 @@ function dayChart(daily, width, nowMs, data) {
   });
 }
 
-// 자주 틀린 단어 (듣고 쓰기의 놓친 단어, 반·기간 거르기 적용). 단어를 누르면 발음(app.js의 data-speak)
+// 자주 틀린 단어 (듣고 쓰기의 놓친 단어 + 스피드 퀴즈의 틀린 단어, 반·기간 거르기 적용). 단어를 누르면 발음(app.js의 data-speak)
 function missedPanel(list) {
   if (!list.length) {
-    return html`<p class="miss__empty">아직 놓친 단어가 없어요. 학생이 듣고 쓰기를 한 판 끝내면 여기에 보여요.</p>`;
+    return html`<p class="miss__empty">아직 놓치거나 틀린 단어가 없어요. 학생이 듣고 쓰기·스피드 퀴즈를 한 판 끝내면 여기에 보여요.</p>`;
   }
   const max = list[0].count || 1;
-  return html`<ol class="misslist">${list.map((m, i) => html`<li><span class="misslist__rank num" aria-hidden="true">${i + 1}</span><button type="button" class="misslist__word" data-speak="${m.word}" aria-label="${m.word} 발음 듣기, ${m.count}번 놓침, 학생 ${m.students}명">${icon('i-speaker')}<span lang="en">${m.word}</span></button><span class="misslist__bar" aria-hidden="true"><i style="width:${Math.max(6, Math.round((m.count / max) * 100))}%"></i></span><span class="misslist__n" aria-hidden="true"><b class="num">${formatNumber(m.count)}</b>번 · ${formatNumber(m.students)}명</span></li>`)}</ol>`;
+  return html`<ol class="misslist">${list.map((m, i) => html`<li><span class="misslist__rank num" aria-hidden="true">${i + 1}</span><button type="button" class="misslist__word" data-speak="${m.word}" aria-label="${m.word} 발음 듣기, ${m.count}번 놓치거나 틀림, 학생 ${m.students}명">${icon('i-speaker')}<span lang="en">${m.word}</span></button><span class="misslist__bar" aria-hidden="true"><i style="width:${Math.max(6, Math.round((m.count / max) * 100))}%"></i></span><span class="misslist__n" aria-hidden="true"><b class="num">${formatNumber(m.count)}</b>번 · ${formatNumber(m.students)}명</span></li>`)}</ol>`;
 }
 
 function memoryText(best) {
@@ -221,11 +223,18 @@ function cells(total, on, label, extra = '') {
   return html`<span class="cells${extra}" role="img" aria-label="${label}">${Array.from({ length: total }, (_, i) => html`<i${i < on ? html` class="on"` : ''}></i>`)}</span>`;
 }
 
+// 놓친·틀린 단어 수 (같은 단어는 한 번)
+const missedCount = (r) => (r.missed ? new Set(r.missed.split(',').filter(Boolean)).size : 0);
+
 function recordWhat(r) {
   if (r.game === 'memory') return `${r.sem} · ${r.level}단계`;
   if (r.game === 'listen') {
-    const n = r.missed ? r.missed.split(',').length : 0;
+    const n = missedCount(r);
     return `${r.sem} · ${r.level}단계${n ? ` · 놓친 단어 ${n}개` : ''}`;
+  }
+  if (r.game === 'speed') {
+    const n = missedCount(r);
+    return `${r.sem} · ${r.level}단계 · ${r.moves}문제${n ? ` · 틀린 단어 ${n}개` : ''}`;
   }
   return `미션 ${r.level}${r.words ? ` · ${r.words.replace(/&/g, ' & ')}` : ''}`;
 }
@@ -260,6 +269,10 @@ function detailMarkup(det, nowMs) {
           <p class="prog__title"><i class="sw c-listen" aria-hidden="true"></i>듣고 쓰기 <small>학기별로 깬 단계 (5단계)</small></p>
           <ul class="semlist">
             ${det.listen.map((m) => html`<li><span class="prog-tag">${m.sem}</span>${cells(5, m.cleared, `듣고 쓰기 ${m.sem} 학기 5단계 중 ${m.cleared}단계 깸`, ' cells--listen')}<b class="num">${m.cleared}/5</b></li>`)}
+          </ul>
+          <p class="prog__title"><i class="sw c-speed" aria-hidden="true"></i>스피드 퀴즈 <small>학기별로 깬 단계 (5단계)</small></p>
+          <ul class="semlist">
+            ${det.speed.map((m) => html`<li><span class="prog-tag">${m.sem}</span>${cells(5, m.cleared, `스피드 퀴즈 ${m.sem} 학기 5단계 중 ${m.cleared}단계 깸`, ' cells--speed')}<b class="num">${m.cleared}/5</b></li>`)}
           </ul>
         </div>
 
@@ -338,7 +351,7 @@ export function view(d, ctx) {
         <section class="win" aria-labelledby="miss-h">
           ${winBar('WORDS.EXE')}
           <div class="win__body miss-box">
-            <div class="sec-head"><h2 class="sec-title" id="miss-h">자주 틀린 단어</h2><p class="miss__note">듣고 쓰기에서 놓친 횟수 · 상위 10개 · 반·기간 거르기 적용 · 단어를 누르면 발음</p></div>
+            <div class="sec-head"><h2 class="sec-title" id="miss-h">자주 틀린 단어</h2><p class="miss__note">듣고 쓰기에서 놓치거나 스피드 퀴즈에서 틀린 횟수 · 상위 10개 · 반·기간 거르기 적용 · 단어를 누르면 발음</p></div>
             <div id="miss-box">${missedPanel(data.missedWords(d.records, d.filters, nowMs))}</div>
           </div>
         </section>

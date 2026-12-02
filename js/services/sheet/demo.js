@@ -27,6 +27,14 @@ const LISTEN_WORDS = {
   '4-2': ['shoes', 'carrot', 'wear', 'tomato', 'socks', 'wash', 'train', 'shirt', 'pants', 'coat', 'cook', 'rice', 'boat', 'pizza', 'buy', 'make', 'hat', 'egg', 'bus', 'car'],
 };
 
+// 스피드 퀴즈 단계별 성공 기준(60초 안 정답 수) (speed/quiz.js의 LEVELS)
+const SPEED_GOALS = { 1: 8, 2: 10, 3: 12, 4: 14, 5: 16 };
+// 예시 틀린 단어 (스피드 퀴즈). 앞쪽 단어일수록 자주 틀리게
+const SPEED_WORDS = {
+  '4-1': ['turtle', 'cloud', 'climb', 'leaf', 'flower', 'rain', 'snow', 'ride', 'swim', 'kite', 'park', 'bird', 'duck', 'sing', 'fly', 'rabbit', 'fish', 'tree', 'sun', 'bike'],
+  '4-2': ['wear', 'carrot', 'shoes', 'socks', 'pants', 'tomato', 'wash', 'cook', 'train', 'boat', 'rice', 'buy', 'make', 'pizza', 'shirt', 'coat', 'hat', 'egg', 'bus', 'car'],
+};
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -64,7 +72,8 @@ export function demoRecords(nowMs = Date.now()) {
     const memoryPlays = (ws.plays.memory || 0) + Math.floor(rnd() * 6);
     const jewelPlays = (ws.plays.jewel || 0) + Math.floor(rnd() * 5);
     const listenPlays = (ws.plays.listen || 0) + Math.floor(rnd() * 4);
-    const total = memoryPlays + jewelPlays + listenPlays;
+    const speedPlays = (ws.plays.speed || 0) + Math.floor(rnd() * 3);
+    const total = memoryPlays + jewelPlays + listenPlays + speedPlays;
     if (!total) continue;
 
     // 판마다 시각: 마지막 판은 위 시각, 나머지는 그 전 3주 안 수업 시간(9~16시)
@@ -74,7 +83,8 @@ export function demoRecords(nowMs = Date.now()) {
       times.push(day + (9 * 60 + Math.floor(rnd() * 420)) * 60000);
     }
     times.sort((a, b) => a - b);
-    const games = [...Array(memoryPlays).fill('memory'), ...Array(jewelPlays).fill('jewel'), ...Array(listenPlays).fill('listen')];
+    const games = [...Array(memoryPlays).fill('memory'), ...Array(jewelPlays).fill('jewel'), ...Array(listenPlays).fill('listen'),
+      ...Array(speedPlays).fill('speed')];
     for (let i = games.length - 1; i > 0; i -= 1) { // 섞기
       const j = Math.floor(rnd() * (i + 1));
       [games[i], games[j]] = [games[j], games[i]];
@@ -82,6 +92,7 @@ export function demoRecords(nowMs = Date.now()) {
 
     const memory = { '4-1': 0, '4-2': 0 };
     const listen = { '4-1': 0, '4-2': 0 };
+    const speed = { '4-1': 0, '4-2': 0 };
     let jewelLevel = 0;
     games.forEach((game, i) => {
       const t = Math.min(times[i], nowMs - 60000);
@@ -117,6 +128,25 @@ export function demoRecords(nowMs = Date.now()) {
           score: answered * (100 + 15 + Math.floor(rnd() * 30)),
           cleared, seconds: Math.round(n * fall * 0.55 + rnd() * 20), moves: answered + Math.floor(rnd() * 4),
           missed: missed.join(','),
+        });
+      } else if (game === 'speed') {
+        const sem = i < games.length / 2 && speed['4-1'] < 5 ? '4-1' : '4-2';
+        const level = Math.min(5, speed[sem] + 1);
+        const goal = SPEED_GOALS[level];
+        // 60초 동안 푼 문제 수와 맞힌 수. 정확도가 높을수록 많이 맞힌다
+        const answered = goal + 2 + Math.floor(rnd() * 8);
+        const right = Math.min(answered, Math.round(answered * (accuracy - 0.05 + rnd() * 0.2)));
+        const cleared = right >= goal;
+        if (cleared) speed[sem] = Math.max(speed[sem], level);
+        const list = SPEED_WORDS[sem];
+        const misses = new Set();
+        for (let k = 0; misses.size < answered - right && k < 40; k += 1) misses.add(list[Math.floor((rnd() ** 2) * list.length)]);
+        const bonus = 3 * Math.floor(right / 6);
+        out.push({
+          ...base, sem, level, mission: '', words: '',
+          score: right * 10 * (1 + Math.min(2, Math.floor(right / 5))),
+          cleared, seconds: 60 + bonus - 2 * (answered - right), moves: answered,
+          missed: [...misses].join(','),
         });
       } else {
         const index = Math.min(JEWEL_MISSIONS.length - 1, jewelLevel);

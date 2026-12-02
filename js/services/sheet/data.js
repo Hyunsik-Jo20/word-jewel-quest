@@ -1,7 +1,7 @@
 // 데이터 읽기 + 대시보드 계산 (spec 14장).
 // - 기록 한 줄 모양(서버·체험 모드 같음):
-//   { student:'4-2-07', grade, cls, num, game:'memory'|'jewel'|'listen', sem, level, mission, words,
-//     score, cleared, seconds, moves, missed:'apple,turtle'(듣고 쓰기 놓친 단어), ts:'2026-12-01T09:12:00+09:00' }
+//   { student:'4-2-07', grade, cls, num, game:'memory'|'jewel'|'listen'|'speed', sem, level, mission, words,
+//     score, cleared, seconds, moves, missed:'apple,turtle'(듣고 쓰기 놓친 단어·스피드 퀴즈 틀린 단어), ts:'2026-12-01T09:12:00+09:00' }
 // - 교사 대시보드: 서버가 있으면 GET /api/records?code= 로 받은 기록, 없으면 체험 모드 예시 기록(demo.js).
 // - 학생 게임 선택 화면: 이 기기에서 한 기록(js/lib/records.js의 history)으로 최고 기록·판 수를 보여 준다.
 // - 읽기 함수는 Promise를 돌려주고, 계산 함수(summarize·studentDetail·toCsv 등)는 바로 값을 돌려준다.
@@ -17,9 +17,9 @@ const DAY = 86400000;
 const KST = 9 * 3600000;
 const LOAD_TIMEOUT = 20000;
 
-export const RECORD_GAMES = ['memory', 'jewel', 'listen'];
+export const RECORD_GAMES = ['memory', 'jewel', 'listen', 'speed'];
 export const MEMORY_SEMS = ['3-1', '3-2', '4-1', '4-2'];
-const MEMORY_LEVELS = 5; // 카드 뒤집기·듣고 쓰기 모두 학기마다 5단계
+const MEMORY_LEVELS = 5; // 카드 뒤집기·듣고 쓰기·스피드 퀴즈 모두 학기마다 5단계
 const MISSED_RE = /^[a-z ,]*$/;
 const MISSED_TOP = 10;
 const JEWEL_MISSIONS = 30;
@@ -195,18 +195,20 @@ function groupByStudent(records) {
   return map;
 }
 
-// 그 학생의 모든 기록에서 본 진행 (카드 뒤집기·듣고 쓰기 최고 학기·단계, 보석 최고 미션)
+// 그 학생의 모든 기록에서 본 진행 (카드 뒤집기·듣고 쓰기·스피드 퀴즈 최고 학기·단계, 보석 최고 미션)
 function progressOf(all) {
   let memory = null;
   let listen = null;
+  let speed = null;
   let jewel = 0;
   for (const r of all) {
     if (!r.cleared) continue;
     if (r.game === 'memory' && r.sem) memory = betterMemory(memory, { sem: r.sem, level: r.level });
     if (r.game === 'listen' && r.sem) listen = betterMemory(listen, { sem: r.sem, level: r.level });
+    if (r.game === 'speed' && r.sem) speed = betterMemory(speed, { sem: r.sem, level: r.level });
     if (r.game === 'jewel') jewel = Math.max(jewel, r.level);
   }
-  return { memory, listen, jewel: jewel || null };
+  return { memory, listen, speed, jewel: jewel || null };
 }
 
 // 화면이 쓰는 대시보드 모양
@@ -220,7 +222,7 @@ export function summarize(records, filters, nowMs = Date.now()) {
   const rows = [...byStudent.entries()].map(([student, list]) => {
     const cleared = list.filter((r) => r.cleared).length;
     const best = list.reduce((a, r) => (!a || r.score > a.score ? { score: r.score, game: r.game } : a), null);
-    const { memory, listen, jewel } = progressOf(allByStudent.get(student) || []);
+    const { memory, listen, speed, jewel } = progressOf(allByStudent.get(student) || []);
     const first = list[0];
     return {
       student, grade: first.grade, cls: first.cls, num: first.num,
@@ -231,6 +233,7 @@ export function summarize(records, filters, nowMs = Date.now()) {
       rate: list.length ? cleared / list.length : null,
       memoryBest: memory,
       listenBest: listen,
+      speedBest: speed,
       jewelBest: jewel,
       best,
     };
@@ -247,7 +250,7 @@ export function summarize(records, filters, nowMs = Date.now()) {
   const today = dayIndex(nowMs);
   const daily = Array.from({ length: 14 }, (_, i) => {
     const index = today - 13 + i;
-    return { day: dayKey(dayStart(index)), index, memory: 0, jewel: 0, listen: 0 };
+    return { day: dayKey(dayStart(index)), index, memory: 0, jewel: 0, listen: 0, speed: 0 };
   });
   for (const r of records) {
     if (!inClass(r, filters.classKey || 'all') || !inGame(r, filters.game || 'all')) continue;
@@ -270,8 +273,8 @@ export function summarize(records, filters, nowMs = Date.now()) {
   };
 }
 
-// 자주 틀린 단어: 반·기간 거르기만 적용(게임 거르기는 쓰지 않음 — 놓친 단어는 듣고 쓰기 기록에만 있다)
-// → [{ word, count(놓친 횟수), students(놓친 학생 수) }] 놓친 횟수 많은 순 상위 10개
+// 자주 틀린 단어: 반·기간 거르기만 적용(게임 거르기는 쓰지 않음 — 놓친·틀린 단어는 듣고 쓰기·스피드 퀴즈 기록에 있고 둘을 합친다)
+// → [{ word, count(놓친·틀린 판 수), students(학생 수) }] 많은 순 상위 10개. 한 판에서 같은 단어는 한 번만 센다
 export function missedWords(records, { classKey = 'all', period = 'all' } = {}, nowMs = Date.now(), top = MISSED_TOP) {
   const list = filterRecords(records, { classKey, period, game: 'all' }, nowMs);
   const map = new Map();
@@ -330,6 +333,13 @@ export function studentDetail(records, studentId) {
       .reduce((m, r) => Math.max(m, r.level), 0)),
     plays: list.filter((r) => r.game === 'listen' && r.sem === sem).length,
   }));
+  const speedSems = [...new Set([...MEMORY_SEMS, ...list.filter((r) => r.game === 'speed' && r.sem).map((r) => r.sem)])].sort();
+  const speed = speedSems.map((sem) => ({
+    sem,
+    cleared: Math.min(MEMORY_LEVELS, list.filter((r) => r.game === 'speed' && r.sem === sem && r.cleared)
+      .reduce((m, r) => Math.max(m, r.level), 0)),
+    plays: list.filter((r) => r.game === 'speed' && r.sem === sem).length,
+  }));
   const jewelBest = list.filter((r) => r.game === 'jewel' && r.cleared).reduce((m, r) => Math.max(m, r.level), 0);
   const pick = (r) => ({
     t: r.t, ts: r.ts, game: r.game, sem: r.sem, level: r.level, mission: r.mission, words: r.words,
@@ -345,6 +355,8 @@ export function studentDetail(records, studentId) {
     memory,
     listen,
     listenPlays: list.filter((r) => r.game === 'listen').length,
+    speed,
+    speedPlays: list.filter((r) => r.game === 'speed').length,
     jewel: { best: jewelBest, total: Math.max(JEWEL_MISSIONS, jewelBest) },
     recent: list.slice(-10).reverse().map(pick),
   };

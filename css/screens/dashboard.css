@@ -2,6 +2,7 @@
    데스크톱 2단(왼쪽 차트·목록 / 오른쪽 학생 상세), 1100px 이하 1단(상세가 목록 아래). */
 .dash{--memory-ink:#a86f0c; /* 카드 뒤집기 선 색: 노랑을 진하게(흰 바탕 대비 3:1 이상) */
   --listen-ink:#5a3ed9; /* 듣고 쓰기 선 색: 보라를 진하게 */
+  --speed-ink:#d93d80; /* 스피드 퀴즈 선 색: 핫핑크를 진하게(흰 바탕 대비 3:1 이상) */
   flex:1;width:100%;max-width:1480px;margin:0 auto;padding:28px var(--gut) 64px}
 
 /* 체험 모드 띠 */
@@ -65,6 +66,7 @@ i.sw{display:inline-block;flex:none;width:14px;height:14px;border:1.5px solid rg
 i.sw.c-memory{background:var(--yellow)}
 i.sw.c-jewel{background:var(--night)}
 i.sw.c-listen{background:var(--cobalt)}
+i.sw.c-speed{background:var(--red)}
 
 /* SVG 차트 (js/ui/charts.js) */
 .chart-box{padding:18px 20px 12px}
@@ -83,18 +85,22 @@ i.sw.c-listen{background:var(--cobalt)}
 .ch-bar.c-memory{fill:var(--yellow)}
 .ch-bar.c-jewel{fill:var(--night)}
 .ch-bar.c-listen{fill:var(--cobalt)}
+.ch-bar.c-speed{fill:var(--red)}
 .ch-line{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
 .ch-line.c-memory{stroke:var(--memory-ink)}
 .ch-line.c-jewel{stroke:var(--night-ink)}
 .ch-line.c-listen{stroke:var(--listen-ink)}
+.ch-line.c-speed{stroke:var(--speed-ink)}
 .ch-dot{stroke:var(--ink);stroke-width:1.5}
 .ch-dot.c-memory{fill:var(--yellow)}
 .ch-dot.c-jewel{fill:var(--night)}
 .ch-dot.c-listen{fill:var(--cobalt)}
+.ch-dot.c-speed{fill:var(--red)}
 .ch-dot.is-fail{fill:#fff;stroke-width:2.5}
 .ch-dot.is-fail.c-memory{stroke:var(--memory-ink)}
 .ch-dot.is-fail.c-jewel{stroke:var(--night-ink)}
 .ch-dot.is-fail.c-listen{stroke:var(--listen-ink)}
+.ch-dot.is-fail.c-speed{stroke:var(--speed-ink)}
 
 /* 학생 목록 표 */
 .tbl{padding:18px 18px 14px}
@@ -125,9 +131,10 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
 .gtag--memory{background:var(--yellow)}
 .gtag--jewel{background:var(--night)}
 .gtag--listen{background:var(--cobalt);color:#fff}
+.gtag--speed{background:var(--red);color:var(--ink)}
 .prog-tag{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:8px;background:var(--paper-3);font:600 13px/1.5 var(--f-dot)}
 
-/* 자주 틀린 단어 (듣고 쓰기) */
+/* 자주 틀린 단어 (듣고 쓰기 놓친 단어 + 스피드 퀴즈 틀린 단어) */
 .miss-box{padding:18px 20px 16px}
 .miss__note{font-weight:600;font-size:14px;color:var(--ink-2)}
 .miss__empty{padding:14px 4px;font-weight:600;color:var(--ink-2)}
@@ -179,6 +186,7 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
 .cells--many i{height:13px;border-radius:4px}
 .cells--many i.on{background:var(--night)}
 .cells--listen i.on{background:var(--cobalt)}
+.cells--speed i.on{background:var(--red)}
 .jewel-prog{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
 .jewel-prog b{font-family:var(--f-dot);white-space:nowrap}
 .recent{display:grid;gap:6px}

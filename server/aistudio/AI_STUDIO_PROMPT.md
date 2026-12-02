@@ -4,7 +4,7 @@
 > 1. 아래 **"--- 여기부터 복사 ---"** 와 **"--- 여기까지 복사 ---"** 사이 글을 모두 복사해 AI Studio Build 채팅창에 붙여 넣습니다.
 > 2. 같은 메시지 맨 끝에, 이 폴더의 `server.js` 파일 내용 **전체**를 이어서 붙여 넣고 보냅니다.
 > 3. 서비스 계정 키, 시트 ID, 교사 코드 같은 **비밀값은 채팅창에 쓰지 않습니다.** 설정(Settings) → Secrets 에만 넣습니다.
-> 4. 이미 만든 서버에 **듣고 쓰기(listen)를 더할 때**는 [설정_안내.md](설정_안내.md)의 "듣고 쓰기를 더할 때 다시 배포하기" 절을 따르세요(새로 만들 필요 없음).
+> 4. 이미 만든 서버에 **듣고 쓰기(listen)·스피드 퀴즈(speed)를 더할 때**는 [설정_안내.md](설정_안내.md)의 "듣고 쓰기·스피드 퀴즈를 더할 때 다시 배포하기" 절을 따르세요(새로 만들 필요 없음, 한 번만 하면 됨).
 
 --- 여기부터 복사 ---
 
@@ -29,7 +29,7 @@
 |---|---|---|
 | `POST /api/record` | 본문은 JSON **문자열**, `Content-Type: text/plain;charset=utf-8` (CORS 허용 필요. 게임은 2xx·400이면 다음 줄로, 429·5xx면 30초 뒤 다시 보냄) | `{ ok:true }` / 값이 틀리면 400 `{ ok:false, error }` |
 | `GET /api/records?code=교사코드` | 전체 기록 | `{ ok:true, records:[...] }` / 코드가 틀리면 401 `{ ok:false, error:'BAD_CODE' }` |
-| `GET /api/player?student=4-2-07&game=memory` | 그 학생의 진행(학기별 깬 단계·단계별 최고 점수, 성공한 기록만). game은 `memory`·`listen` | `{ ok:true, progress:{ '3-1':{ cleared:3, best:{ 1:점수 } } } }` |
+| `GET /api/player?student=4-2-07&game=memory` | 그 학생의 진행(학기별 깬 단계·단계별 최고 점수, 성공한 기록만). game은 `memory`·`listen`·`speed` | `{ ok:true, progress:{ '3-1':{ cleared:3, best:{ 1:점수 } } } }` |
 | `GET /api/rank?game=memory&sem=3-1` | 순위(단계별 최고 점수의 합 순, 최대 40명) | `{ ok:true, list:[{ student, cleared, total }] }` |
 | `GET /api/health` | 연결 확인 (`?sheet=1`이면 시트까지 확인) | `{ ok:true }` |
 
@@ -40,8 +40,8 @@
   "score":1234, "cleared":true, "seconds":57, "moves":12, "missed":"",
   "ts":"2026-12-01T09:12:00+09:00", "rid":"k3j2h4g5f6d7" }
 ```
-- 듣고 쓰기(`"game":"listen"`) 기록은 `missed`에 놓친 단어를 소문자 영어로 `,` 이어 보낸다. 예: `"missed":"apple,turtle"`. 다른 게임은 빈 글자.
-- 검사: 학생 ID 정규식 `^[1-6]-\d{1,2}-\d{2}$`(반·번호 0은 안 됨), game은 `memory`·`jewel`·`listen`만, 점수 0~1,000,000, 문자열 길이 제한(학기 5자, 미션 40자, 단어 80자, 놓친 단어 200자·`^[a-z ,]*$`). `memory`·`listen`은 학기가 꼭 있어야 해. 학년·반·번호는 학생 ID에서 다시 계산해.
+- 듣고 쓰기(`"game":"listen"`) 기록은 `missed`에 놓친 단어를, 스피드 퀴즈(`"game":"speed"`) 기록은 틀린 단어를 소문자 영어로 `,` 이어 보낸다. 예: `"missed":"apple,turtle"`. 다른 게임은 빈 글자.
+- 검사: 학생 ID 정규식 `^[1-6]-\d{1,2}-\d{2}$`(반·번호 0은 안 됨), game은 `memory`·`jewel`·`listen`·`speed`만, 점수 0~1,000,000, 문자열 길이 제한(학기 5자, 미션 40자, 단어 80자, 놓친 단어 200자·`^[a-z ,]*$`). `memory`·`listen`·`speed`는 학기가 꼭 있어야 해. 학년·반·번호는 학생 ID에서 다시 계산해.
 - `rid`는 같은 기록이 두 번 왔을 때 한 번만 적으려고 쓰는 값이야(시트에는 적지 않음).
 - `ts`가 이상하거나 너무 옛날/미래면 서버 시각을 써.
 

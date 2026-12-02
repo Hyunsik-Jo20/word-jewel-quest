@@ -13,9 +13,10 @@
 // API (모든 응답에 Access-Control-Allow-Origin: *)
 //   POST /api/record                         본문: 기록 JSON 문자열 (Content-Type: text/plain)
 //   GET  /api/records?code=교사코드           { ok:true, records:[...] } | { ok:false, error:'BAD_CODE' }
-//   GET  /api/player?student=4-2-07&game=memory   { ok:true, progress:{ '3-1':{ cleared, best:{ 1:점수 } } } }  (game: memory | listen)
+//   GET  /api/player?student=4-2-07&game=memory   { ok:true, progress:{ '3-1':{ cleared, best:{ 1:점수 } } } }  (game: memory | listen | speed)
 //   GET  /api/rank?game=memory&sem=3-1       { ok:true, list:[{ student, cleared, total }] } (최대 40명)
-// 게임: memory(카드 뒤집기) | jewel(보석 게임) | listen(듣고 쓰기). listen은 놓친 단어(missed)를 함께 보낸다.
+// 게임: memory(카드 뒤집기) | jewel(보석 게임) | listen(듣고 쓰기) | speed(스피드 퀴즈).
+//   listen은 놓친 단어, speed는 틀린 단어를 missed에 함께 보낸다.
 //   GET  /api/health                         { ok:true }   (?sheet=1 을 붙이면 시트 연결까지 확인)
 //
 // 개인정보: 학생은 학년·반·번호(학생 ID)만 받는다. 이름·계정은 받지 않는다.
@@ -42,8 +43,9 @@ const WRITE_GAP_MS = MEMORY_STORE ? 0 : 1100; // 시트 쓰기는 1.1초에 한 
 const RANK_MAX = 40;
 
 const STUDENT_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
-const GAMES = ['memory', 'jewel', 'listen'];
-const MISSED_RE = /^[a-z ,]*$/; // 놓친 단어: 소문자 영어 단어를 , 로 (최대 200자)
+const GAMES = ['memory', 'jewel', 'listen', 'speed'];
+const MISSED_RE = /^[a-z ,]*$/; // 놓친(듣고 쓰기)·틀린(스피드 퀴즈) 단어: 소문자 영어 단어를 , 로 (최대 200자)
+const SEM_GAMES = ['memory', 'listen', 'speed']; // 학기가 꼭 있어야 하는 게임
 
 // ---------------------------------------------------------------------------
 // 값 다듬기
@@ -115,7 +117,7 @@ function cleanRecord(body) {
     || missed === null) {
     return { error: 'BAD_VALUE' };
   }
-  if ((body.game === 'memory' || body.game === 'listen') && !sem) return { error: 'BAD_VALUE' };
+  if (SEM_GAMES.includes(body.game) && !sem) return { error: 'BAD_VALUE' };
   // 시각: 게임이 끝난 때(인터넷이 끊겨 늦게 온 기록도 그때 시각). 이상하면 서버 시각
   const now = Date.now();
   let tsMs = Date.parse(typeof body.ts === 'string' ? body.ts : '');
@@ -472,7 +474,7 @@ app.get('/api/records', async (req, res) => {
   }
 });
 
-// 한 학생의 진행 (카드 뒤집기·듣고 쓰기: 학기별 깬 단계·최고 점수)
+// 한 학생의 진행 (카드 뒤집기·듣고 쓰기·스피드 퀴즈: 학기별 깬 단계·최고 점수)
 app.get('/api/player', async (req, res) => {
   const s = parseStudent(req.query.student);
   const game = String(req.query.game || 'memory');

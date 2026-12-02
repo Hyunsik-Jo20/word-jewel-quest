@@ -1,4 +1,4 @@
-// 게임 기록 보내기 (포털·카드 뒤집기·보석 게임·듣고 쓰기가 함께 쓰는 일반 <script>, ES 모듈 아님).
+// 게임 기록 보내기 (포털·카드 뒤집기·보석 게임·듣고 쓰기·스피드 퀴즈가 함께 쓰는 일반 <script>, ES 모듈 아님).
 // - 불러오는 순서: config.js → 이 파일 → 게임 코드. window.FunEngRecords 하나만 만든다.
 // - 서버 주소(RECORD_URL)가 비어 있으면 아무것도 보내지 않는다(체험 모드). 기록은 이 기기 기록에만 남긴다.
 // - 보낼 기록은 이 기기(localStorage) 대기열에 먼저 넣고 보낸다. 인터넷이 끊기면 다음에 다시 보낸다(최대 300줄).
@@ -8,7 +8,7 @@
   'use strict';
 
   var ID_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
-  var GAMES = ['memory', 'jewel', 'listen']; // 서버 server/aistudio/server.js의 GAMES와 같게
+  var GAMES = ['memory', 'jewel', 'listen', 'speed']; // 서버 server/aistudio/server.js의 GAMES와 같게
   var QUEUE_KEY = 'funeng.records.queue';     // 아직 못 보낸 기록
   var PARK_KEY = 'funeng.records.parked';    // 서버가 아직 모르는 게임의 기록(서버 재배포 뒤 다시 보냄)
   var parkedRestored = false;
@@ -116,7 +116,7 @@
       cleared: f.cleared === true,
       seconds: int(f.seconds, 0, 86400),
       moves: int(f.moves, 0, 100000),
-      // 놓친 단어(듣고 쓰기): 소문자 영어 단어를 ,로 이음. 최대 200자
+      // 놓친 단어(듣고 쓰기)·틀린 단어(스피드 퀴즈): 소문자 영어 단어를 ,로 이음. 최대 200자
       missed: text(String(f.missed == null ? '' : f.missed).toLowerCase(), 200, /^[a-z ,]*$/),
       ts: kstIso(new Date()),
       rid: randomId() // 같은 기록을 두 번 보냈을 때 서버가 한 번만 적도록

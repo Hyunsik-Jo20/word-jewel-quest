@@ -47,11 +47,13 @@
   display: block;
 }
 
-/* 듣고 쓰기: 아래 알파벳 키보드까지 한 화면에 보이도록 게임 창 높이를 화면 높이에 맞춘다
-   (게임이 시작될 때 이 창을 화면 맨 위로 올린다: listen/listen.js) */
-.play-game-frame-win.t-listen{min-height:0}
+/* 듣고 쓰기·스피드 퀴즈: 아래 키보드·보기 버튼까지 한 화면에 보이도록 게임 창 높이를 화면 높이에 맞춘다
+   (게임이 시작될 때 이 창을 화면 맨 위로 올린다: listen/listen.js, speed/speed.js) */
+.play-game-frame-win.t-listen,.play-game-frame-win.t-speed{min-height:0}
 .play-game-frame-win.t-listen .play-game-frame__body,
-.play-game-frame-win.t-listen .game-play-iframe{min-height:0;height:clamp(520px,calc(100vh - 8px),720px);height:clamp(520px,calc(100dvh - 8px),720px)}
+.play-game-frame-win.t-listen .game-play-iframe,
+.play-game-frame-win.t-speed .play-game-frame__body,
+.play-game-frame-win.t-speed .game-play-iframe{min-height:0;height:clamp(520px,calc(100vh - 8px),720px);height:clamp(520px,calc(100dvh - 8px),720px)}
 
 /* 오른쪽 창 GUIDE.EXE */
 .guide__body{display:grid;gap:var(--sp-5);padding:var(--sp-5)}
