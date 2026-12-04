@@ -18,7 +18,9 @@ const KST = 9 * 3600000;
 const LOAD_TIMEOUT = 20000;
 
 export const RECORD_GAMES = ['memory', 'jewel', 'listen', 'speed'];
-export const MEMORY_SEMS = ['3-1', '3-2', '4-1', '4-2'];
+// 학기 목록은 공통 단어 한 겹(js/lib/words.js, window.FunEngWords)에서 읽는다. index.html이 모듈보다 먼저 불러온다.
+// 한 겹을 못 불러왔을 때만 이 목록으로 돌아간다(안전 장치)
+const FALLBACK_SEMS = ['3-1', '3-2', '4-1', '4-2'];
 const MEMORY_LEVELS = 5; // 카드 뒤집기·듣고 쓰기·스피드 퀴즈 모두 학기마다 5단계
 const MISSED_RE = /^[a-z ,]*$/;
 const MISSED_TOP = 10;
@@ -314,26 +316,38 @@ export function sortRows(rows, key = 'num', dir = 'asc') {
   });
 }
 
+// 학생 상세의 기본 학기 줄: 그 학생 학년 묶음의 학기(5학년 → 5-1~6-2). 그 묶음에 단어가 아직 없으면 단어가 있는 학기 전부,
+// 단어 한 겹이나 단어 파일을 못 불러왔으면 예전 4학기(FALLBACK_SEMS).
+// 기록에 있는 다른 학기(복습한 학기)는 studentDetail이 더한다. 학기 열쇠는 기본 단어에서 오므로 ready() 전에도 같다
+function gradeSems(grade) {
+  const fw = typeof window !== 'undefined' ? window.FunEngWords : null;
+  const all = fw ? fw.sets() : [];
+  if (!all.length) return FALLBACK_SEMS;
+  const mine = all.filter((x) => x.band === fw.bandOf(grade));
+  return (mine.length ? mine : all).map((x) => x.key);
+}
+
 // 학생 한 명의 자세한 기록 (모든 기간·모든 게임)
 export function studentDetail(records, studentId) {
   const list = records.filter((r) => r.student === studentId);
   if (!list.length) return null;
   const s = list[0];
-  const sems = [...new Set([...MEMORY_SEMS, ...list.filter((r) => r.game === 'memory' && r.sem).map((r) => r.sem)])].sort();
+  const baseSems = gradeSems(s.grade);
+  const sems = [...new Set([...baseSems, ...list.filter((r) => r.game === 'memory' && r.sem).map((r) => r.sem)])].sort();
   const memory = sems.map((sem) => ({
     sem,
     cleared: Math.min(MEMORY_LEVELS, list.filter((r) => r.game === 'memory' && r.sem === sem && r.cleared)
       .reduce((m, r) => Math.max(m, r.level), 0)),
     plays: list.filter((r) => r.game === 'memory' && r.sem === sem).length,
   }));
-  const listenSems = [...new Set([...MEMORY_SEMS, ...list.filter((r) => r.game === 'listen' && r.sem).map((r) => r.sem)])].sort();
+  const listenSems = [...new Set([...baseSems, ...list.filter((r) => r.game === 'listen' && r.sem).map((r) => r.sem)])].sort();
   const listen = listenSems.map((sem) => ({
     sem,
     cleared: Math.min(MEMORY_LEVELS, list.filter((r) => r.game === 'listen' && r.sem === sem && r.cleared)
       .reduce((m, r) => Math.max(m, r.level), 0)),
     plays: list.filter((r) => r.game === 'listen' && r.sem === sem).length,
   }));
-  const speedSems = [...new Set([...MEMORY_SEMS, ...list.filter((r) => r.game === 'speed' && r.sem).map((r) => r.sem)])].sort();
+  const speedSems = [...new Set([...baseSems, ...list.filter((r) => r.game === 'speed' && r.sem).map((r) => r.sem)])].sort();
   const speed = speedSems.map((sem) => ({
     sem,
     cleared: Math.min(MEMORY_LEVELS, list.filter((r) => r.game === 'speed' && r.sem === sem && r.cleared)

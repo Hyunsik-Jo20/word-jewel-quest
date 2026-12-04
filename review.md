@@ -446,3 +446,45 @@
 | 안내 | 템플릿 지정(Settings → General → Template repository)과 LICENSE는 사용자가 직접 정할 일(spec-share E·F). |
 
 **결론: 통과.** 기록 주소 잠금은 4개 게임과 포털 모두에 적용되고, 잠금이 풀린 경우 기존 동작은 바뀌지 않았다.
+
+## 1단계(5·6학년 확장) Review — 공통 단어 한 겹 + 학년 묶음 화면 틀 (2026-12-04)
+
+> 지침: `instructions/15-review-words-layer.md`. 대상: 커밋 안 된 변경(`git diff`) + 새 파일 `js/lib/words.js`. 기준: `spec.md` 17장(17.1~17.3, 17.6, 17.7, 17.8 1단계), `instructions/14-build-words-layer.md`, `/mnt/project-files/plans/spec-teacher-words.md` 10장 약속 3(읽기만).
+> 방법: HEAD 사본(`git archive`)과 작업 트리를 정적 서버 두 개로 띄워 Playwright로 같은 조작을 한 뒤 값 비교(`Math.random` 고정 씨앗 → 카드 뒤집기 판, 듣고 쓰기 뭉치 8개, 스피드 퀴즈 문제 8개까지 비교). 가짜 5·6학년 묶음은 저장소 밖 사본(스크래치)에서만 넣었다. 저장소 파일은 이 review.md 말고 바꾸지 않았다. 외부 요청은 모두 가로채 빈 응답으로 막았고(글꼴만 시도됨), 기록 서버 요청 0건.
+
+### 항목별 결과
+
+| # | 항목 | 결과 | 확인한 내용 |
+|---|---|---|---|
+| 1 | 범위 | 통과 | 바뀐 파일: `css/clay-theme.css`, `design/DESIGN.md`(색 표만), `index.html`, `js/services/sheet/data.js`, `listen/index.html·listen.js·listen.css`, `memory/index.html`, `speed/index.html·speed.js·speed.css`, `spec.md`(4장 한 줄 + Plan이 쓴 17장), 새 `js/lib/words.js`. `memory/words.js`·`listen/images.js`·`listen/similar.js`·`speed/quiz.js`·`jewel/`·`server/`·`config.js`·`CLAUDE.md`는 `git diff --quiet` 그대로. |
+| 2 | 고정 학기 목록 제거 | 통과 | `SEMS`·`SEM_COLOR`(3게임), `MEMORY_SEMS`(data.js, 다른 곳에서 import 안 함) 모두 사라짐. `'3-1'` 고정이 남은 곳은 `data.js:23 FALLBACK_SEMS`(한 겹을 못 불러왔을 때만), `demo.js`(17.9 #9로 그대로), 주석뿐. 게임 코드에서 `window.WORDS`·`LISTEN_IMAGES`를 직접 읽는 곳 0. |
+| 3 | `js/lib/words.js` | 통과(권장 1) | 공개 이름 14개 = 약속 3 + 17.2 덧붙임. `ready()`·`loadImages()` Promise, `status()` `{teacherWords:0, from:'none'}`, `sets()` 항목 `{key,grade,term,band,count,extra,color}`, `list()` 복사본, `imageUrl()` = `document.currentScript.src` 기준 절대 주소(하위 경로 `…/word-jewel-quest/` 포함). 내부 `addExtra()` 자리와 합치기 규칙 1~6 주석 있음(시험용으로 꺼내 돌려 보니 보임만·기본 우선·그림만 더하기·추가끼리 중복·없는 학기·영어 규칙 모두 동작). `WORDS`·`LISTEN_IMAGES` 없음/잘못된 값/`document` 없음 → 오류 없이 빈 목록. 경계값: `bandOf` 1·2·모름·7·'5' → '3-4'/'5-6' 규칙대로, `suggestSet` 2월→2학기, 3월·8월→1학기, 9월→2학기, 한국 시간 2/28 23:30·3/1 00:30·8/31 23:30·9/1 00:30 경계 맞음, 1·2학년·모름 → '3-1', 12월 4학년 → '4-2', 가짜 5-1만 있을 때 12월 5학년 → '5-1'(묶음 첫 학기). `poolKeys` '3-1'→3·4학년 4개, '5-1'→전부. 단위 시험 72/75 통과, 실패 3건은 아래 문제 A. |
+| 4 | 회귀(3·4학년) | 통과 | HEAD 사본과 비교해 같음: 카드 뒤집기 카트 4장(글자·aria-label), 단어 목록 80개(영어·뜻·그림 주소/이모지 10개), 판 카드(씨앗 고정), 기록 `{game:'memory', sem:'4-2', level:1}`, HUD. 듣고 쓰기·스피드 퀴즈 3-1·4-2 각각 학기 단추 4개, 단계 단추, 뭉치 8개·문제 8개 내용과 그림 주소, 기록 `sem·level`, HUD. 대시보드(체험) 학생 3명 학기 줄·보석 진행. 다른 것은 의도한 것뿐: ① 4-2 카드 뒤집기 글자 흰색→남색(SEMESTER 노랑→남색 포함) ② 4-1 듣고 쓰기 글자 흰색→남색 ③ 처음 학기 추천(4-2-07: 3-1→4-2, 3-1-05 단어 목록: 3-1→3-2) ④ 숨은 `#band-tabs`(display:none). 듣고 쓰기 오답 후보에 `poolKeys()`를 이미 적용했으나 3·4학년만 있어 결과 같음(씨앗 고정 뭉치 비교로 확인). |
+| 5 | 새 동작(가짜 5·6 묶음) | 통과(권장 1) | 3게임 모두: 묶음 단추 `role="group"`·`aria-label="학년 고르기"`·`aria-pressed`·`type=button`·높이 48px, 고른 단추 남색/흰 글자, 로그인 묶음에만 "내 학년" 배지. `?nick=5-1-01` → 5·6 묶음, 12월이라 5-2 선택(듣고 쓰기·스피드), 카드 뒤집기 단어 목록·순위 창 기본 5-2·칩 5·6만. 학생 번호 없음 → 3·4 묶음·배지 없음. 같은 기기 두 학생(5-1-01: 6-1, 4-2-07: 3-2)이 각자 학기를 기억, 저장은 `players[학생].sem`, `db.sem`은 쓰지 않음. 옛 `db.sem` 4-1 → 3학년 4-1(같은 묶음), 6학년 6-2(다른 묶음이라 무시), `db.sem` 5-2 → 4학년 4-2. 5-1 한 판 기록 `sem:'5-1', level:1`(3게임). 그림 0장 학기: 카드 뒤집기 이모지, 듣고 쓰기·스피드 글자 문제만. 대시보드 `studentDetail`: 5학년 → 5-1~6-2 + 복습한 3-2, 4학년 → 3-1~4-2. 카드 뒤집기 jpg·webp(사본에 `read.webp`, `write.jpg`) 그대로 뜸. 시험용 변경은 스크래치 사본에서만 했고 저장소에는 없음. 문제 B(초점) 발견. |
+| 6 | 화면 폭·콘솔 | 통과 | 360·430·768·1024px, 4게임+포털, 작업 트리·가짜 묶음 사본 모두 문서 가로 넘침 0(보석 게임 360·430px 넘침 299·229px는 HEAD와 같은 기존 문제, `jewel/` 머리 단추줄). 묶음 단추 111×48·179×48로 한 줄, 학기 카드 글자 잘림 없음(스크린숏 확인). 콘솔 오류 0. 제외한 것(HEAD와 같음): 그림이 없는 10단어(read·write·draw·sit·open·cook·wash·wear·buy·make)를 카드 뒤집기가 png·jpg·jpeg·webp·gif 순서로 찾을 때의 404(약속 3에서 남겨 둔 동작), `memory/music/bgm.mp3` 404(파일을 저장소에 두지 않음). |
+| 7 | 색·대비 | 통과(참고 1) | `clay-theme.css`·`DESIGN.md`·spec 17.3 표의 값이 같음. 다시 계산: yellow 8.35, cobalt/흰 4.35, red 5.24, night 5.97, peach 8.53, sky 5.46, lavender 5.46, lime 8.72(모두 남색 대비), 묶음 단추 남색/흰 14.85, 배지 8.35. 화면 계산값도 표와 같은 색. |
+| 8 | 포털 iframe 그림 주소 | 통과 | 포털 학생 로그인(4-2-7) → `#/play/listen`·`speed`·`memory` iframe: `FW.imageUrl('book')`이 절대 주소, 실제 게임 화면의 그림 뭉치·그림 보기가 모두 로드됨. GitHub Pages 하위 경로 흉내(`http://127.0.0.1:8104/word-jewel-quest/`)에서도 같은 결과, 4xx 0건(위 제외 항목 빼고). |
+| 9 | 코드 품질 | 통과(권장 1·참고 여럿) | `node --check`·ESLint(no-undef) 통과. 전역은 `window.FunEngWords` 하나(얼림). 게임 코드는 IIFE 안 `FW` 상수. `ready()` 실패·한 겹 없음·단어 없음에서 시작 단추가 토스트로 막힘. 주석은 실제 동작과 맞음. 아래 A·C~H. |
+| 10 | 안전 | 통과 | 시험 중 외부 요청은 글꼴뿐(가로채 막음), 기록 서버 요청 0(localhost라 RECORD_SITE 잠금 + 가로채기). 바뀐 파일에 서비스 계정 키·SHEET_ID·교사 코드 없음. |
+
+### 문제와 고칠 방법
+
+| | 심각도 | 파일:줄 | 내용·재현 | 고칠 방법 |
+|---|---|---|---|---|
+| A | 권장 | `js/lib/words.js:38–41`, `:91`, `:131` | 내부 표(`sets`·`byEn`·`images`·`teacherImg`)가 `{}`라 `Object.prototype` 이름과 부딪힘. 재현(node): `find('constructor')`→빈 객체(null 아님), `hasImage('constructor')`→true, `imageUrl('constructor')`→함수, `meaning('constructor')`→'undefined undefined', `list('constructor')`→TypeError. 지금은 화면에서 이런 값이 들어오지 않아 영향 없음. 하지만 다음 단계에서 `addExtra()`가 서버 단어를 받으면 `set:'constructor'`/`'toString'` 한 줄에 `sets[key].push is not a function`으로 던지고, 선생님이 `constructor`(규칙 `^[a-z]{2,12}$` 통과)를 넣으면 말없이 빠짐. | 네 표를 `Object.create(null)`로 만들고, `addExtra()`에서 `SET_RE.test(key)`도 확인. 교사 단어 연결 전에 고치면 됨. |
+| B | 권장 | `memory/index.html:842–853`, `listen/listen.js:273–304`, `speed/speed.js:251–287` | 묶음 단추를 키보드(Enter/Space)로 누르면 단추 줄을 다시 만들어 초점이 `<body>`로 감. 재현: 가짜 5·6 사본에서 `?nick=5-1-01` → Tab으로 "3·4학년" → Enter → `document.activeElement`=BODY(3게임 모두). 기존 학기 단추도 같은 방식(HEAD에서도 BODY)이라 새 회귀는 아니고, 1단계에서는 단추가 숨어 있어 아직 학생이 겪지 않음. | 다시 그린 뒤 눌린 묶음 단추에 `focus()`(누르기 전 초점이 `#band-tabs` 안이었을 때만) 또는 단추를 새로 만들지 말고 `aria-pressed`만 바꾸기. 2단계 배포 전에. |
+| C | 권장(계획 판단) | `listen/listen.js:263`, `speed/speed.js:241` | spec 17.3 순서 2("옛 `db.sem`이 같은 묶음이면 사용")를 그대로 구현함. 그런데 HEAD 코드는 `db.sem` 기본값 '3-1'을 처음 저장 때부터 늘 저장했으므로, 이미 쓰던 학교 기기에서는 3·4학년 학생 누구나 처음 한 번은 그 기기의 마지막 학기(대개 '3-1')가 열리고 17.9 #3의 "자기 학년·학기 추천"이 쓰이지 않음(새 기기·5·6학년에게만 추천). 학생이 한 번 고르면 그 뒤로는 학생별로 기억되므로 한 번뿐인 전환 문제. | 사용자·계획이 정할 일: (가) 그대로 둠, (나) 학생 번호가 있으면 `db.sem`을 건너뛰고 `suggestSet`(손님만 `db.sem`), (다) `db.sem`의 학년이 로그인 학년과 같을 때만 사용. 추천은 (나). |
+| D | 참고 | `css/clay-theme.css:86`, `design/DESIGN.md:56` | 3-2(cobalt) 흰 글자 4.35는 큰 글자(`.cart__name`·`.sem__name`)에는 맞지만 같은 카드의 작은 글자(`.sem__ko` 15px 굵게, `.cart__ko` 16px 굵게, `.cart__en` 14px)는 큰 글자가 아니라 4.5에 조금 못 미침. 기존 색이고 spec이 받아들인 값. | 그대로 두거나, 학기 카드에서만 cobalt를 조금 어둡게(예: `#7152f5`이면 흰 글자 4.97) 쓰기. DESIGN.md 문구는 "큰 글자(학기 이름)는 통과, 작은 글자는 4.35"로 정확히. |
+| E | 참고 | `css/clay-theme.css:98–101` | `.bandtab`의 `transition`·hover 이동이 듣고 쓰기·스피드 퀴즈의 `prefers-reduced-motion` 목록에 없음(카드 뒤집기는 전체 규칙이 덮음). | clay-theme에 `@media (prefers-reduced-motion:reduce){.bandtab{transition:none}.bandtab:hover,.bandtab:active{transform:none}}`. |
+| F | 참고 | `listen/listen.js:868`, `speed/speed.js:844` | 한 겹(`js/lib/words.js`)을 못 불러와도 토스트는 "단어 목록(memory/words.js)을 불러오지 못했어요"라 원인 파일 이름이 틀림(카드 뒤집기는 구별해서 알림). 화면 동작은 문제없음. | 카드 뒤집기처럼 `FW` 유무로 문구를 나누기. |
+| G | 참고 | `memory/index.html:847`, `listen/listen.js:298`, `speed/speed.js:281` | 1·2학년 시험 번호(예: 1-99-01)는 `bandOf`가 '3-4'라 "3·4학년" 단추에 "내 학년" 배지가 붙음. spec 규칙대로이고 시험 번호에만 생김. | 원하면 배지를 `grade` 3~6일 때만. |
+| H | 참고 | `listen/listen.js:257–307`, `speed/speed.js:235–290` | `firstSem·initSel·pickBand·renderBands·rememberSem`이 두 파일에 거의 같은 코드로 두 번 있음(기존 두 게임도 같은 방식으로 따로 둠). | 나중에 한 겹에 `FunEngWords.firstSet({last, legacy, grade, date})` 같은 함수로 모으면 2단계 이후 고칠 곳이 하나로 줄어듦. |
+| I | 참고(다음 단계) | `js/lib/words.js:82`, `:97` | `addExtra()` 규칙 4 "먼저 만든 하나"를 목록 순서로 판단하고, 9.1의 "뜻 1~10자·그림/이모지 둘 중 하나는 꼭"은 확인하지 않음(뜻은 10자로 자르기만). | 교사 단어 Build에서 서버가 만든 순서로 보내는지 정하고, 빈 뜻·그림·이모지 모두 없는 줄을 거르기. |
+| J | 참고(2단계) | `listen/similar.js:24` 등 | 기존 '비슷한 철자' 목록에 앞으로 5·6학년 단어가 될 말이 7개 있음: bag→big, ball→tall, read→road, window→winter, eat→ear, snow→slow, hat→hot. 가짜 묶음 시험에서 3-1 영어 뭉치에 `road`가 나옴(묶음 규칙이 아니라 이 목록에서 옴). spec 17.8 2단계 Review 기준 "3-1 오답에 5·6학년 단어 0번"과 부딪힘. | 2단계 계획에서 정하기: 그대로 두고 기준을 "자동 후보에서 0번"으로 바꾸거나, 7개를 다른 단어로 바꾸기. |
+| K | 참고(범위 밖) | `jewel/` 머리 단추줄 | 360·430px에서 보석 게임 문서 가로 넘침(`.header-controls`, `#btn-restart` 오른쪽 끝 659px). HEAD와 같음. | 보석 게임 단계(4단계)에서 함께 보기. |
+
+### 결론
+
+**통과(꼭 고칠 것 없음).** 고정 학기 목록 4곳이 한 겹으로 바뀌었고, 3·4학년 화면·단어·그림·판·기록 값은 의도한 차이(4-1·4-2 글자색, 처음 학기 추천, 숨은 묶음 단추) 말고 HEAD와 같다. 가짜 5·6 묶음에서 묶음 단추·학년별 처음 학기·학생별 기억·옛 `db.sem`·대시보드 학기 줄이 spec대로 동작한다. A(한 겹 내부 표)는 교사 단어 연결 전, B(묶음 단추 초점)는 2단계 배포 전에 고치기를 권하고, C는 사용자·계획이 정할 일이다.
+
+> 1단계 Review 뒤 반영(2026-12-04, Build 에이전트): A(단어 표 `Object.create(null)`, `addExtra` 학기 열쇠 확인), B(묶음·학기 단추 누른 뒤 키보드 초점 유지), C(학생 번호가 있으면 옛 `db.sem` 대신 추천 학기), E(묶음 단추 움직임 줄이기), F(파일을 못 불러올 때 안내 문구). 다시 확인 50개 통과, 3·4학년 회귀 차이 없음.

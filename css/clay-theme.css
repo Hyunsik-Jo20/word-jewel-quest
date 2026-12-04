@@ -22,8 +22,10 @@
   --yellow:#f5b83d;     /* 황토 — 스티커, 메모리 게임 */
   --night:#14b8a6;      /* 청록 — 게임 창, 보석 게임 */
   --green:#22b573;      /* 성공 */
-  --peach:#ffb38a;      /* 복숭아 — 보조 카드 */
-  --lavender:#a78bfa;   /* 라벤더 — 보조 카드 */
+  --peach:#ffb38a;      /* 복숭아 — 보조 카드, 5-1 학기 */
+  --lavender:#a78bfa;   /* 라벤더 — 보조 카드, 6-1 학기 */
+  --sky:#38a3f5;        /* 하늘 — 5-2 학기 (남색 글자) */
+  --lime:#a3d65c;       /* 라임 — 6-2 학기 (남색 글자) */
   --red-tint:#ffe3ef; --red-tint-2:#fff1f7;
   --night-ink:#0f8f81;
 
@@ -76,3 +78,30 @@ input,select,textarea{border-radius:14px}
 .cart__ridge{background:var(--paper-3)!important;border-bottom:0!important;height:14px}
 .win--night .win__title{color:var(--ink-2)!important}
 .win--night .win__body{background:var(--paper-3)!important;color:var(--ink)!important}
+
+/* ---- 학기 색 (카드 뒤집기·듣고 쓰기·스피드 퀴즈의 학기 카드, spec 17.3) ----
+   색 이름은 js/lib/words.js의 SET_META. --bg 바탕, --fg 글자. 3-2(보라)만 흰 글자(큰 글자 대비 4.35), 나머지는 남색 글자.
+   색만으로 구별하지 않도록 학기 카드에는 늘 '3학년 1학기' 같은 글자가 함께 있다. */
+.t-yellow{--bg:var(--yellow);--fg:var(--ink)}
+.t-cobalt{--bg:var(--cobalt);--fg:#fff}
+.t-red{--bg:var(--red);--fg:var(--ink)}
+.t-night{--bg:var(--night);--fg:var(--ink)}
+.t-peach{--bg:var(--peach);--fg:var(--ink)}
+.t-sky{--bg:var(--sky);--fg:var(--ink)}
+.t-lavender{--bg:var(--lavender);--fg:var(--ink)}
+.t-lime{--bg:var(--lime);--fg:var(--ink)}
+.t-gray{--bg:#e4e1ee;--fg:var(--ink)}   /* SET_META에 색이 없는 학기 */
+
+/* ---- 학년 묶음 단추 (spec 17.3 B안): 학기 카드 바로 위 "3·4학년 | 5·6학년". 묶음이 하나뿐이면 hidden ---- */
+.bandtabs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}
+.bandtabs[hidden]{display:none!important}
+.bandtab{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:6px 20px;border:2px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);
+  font:400 19px/1.2 var(--f-title);box-shadow:0 4px 0 rgba(31,37,71,.14);cursor:pointer;touch-action:manipulation;transition:transform 120ms}
+.bandtab:hover{transform:translateY(-2px)}
+.bandtab:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(31,37,71,.14)}
+.bandtab[aria-pressed="true"]{background:var(--ink);color:#fff}
+.bandtab__me{display:inline-block;padding:3px 9px;border-radius:999px;background:var(--yellow);color:var(--ink);font:700 13px/1.2 var(--f-body)}
+@media (prefers-reduced-motion:reduce){
+  .bandtab{transition:none}
+  .bandtab:hover,.bandtab:active{transform:none}
+}

@@ -201,7 +201,8 @@ js/services/index.js  ──→  mock/      (지금: 가짜 데이터·가짜 �
 │   │   └── speech.js         ★ 발음 듣기
 │   └── lib/
 │       ├── html.js           ★ 안전한 html`` 템플릿 (넣는 값을 자동으로 이스케이프)
-│       └── format.js         ★ 날짜·시간·숫자·기록 글자 만들기 (Asia/Seoul 기준)
+│       ├── format.js         ★ 날짜·시간·숫자·기록 글자 만들기 (Asia/Seoul 기준)
+│       └── words.js            (17장 추가) 공통 단어 한 겹 window.FunEngWords — 학기 목록·학년 묶음·단어·그림 있음 (일반 <script>, 게임 3종·포털이 함께 씀)
 ├── design/                     (그대로 둠) DESIGN.md, mockup.html — 참고 자료
 ├── instructions/               (그대로 둠) 서브에이전트 지침
 ├── CLAUDE.md                   (그대로 둠)
@@ -1125,3 +1126,743 @@ Build가 하지 않는 것: git 커밋·푸시(Embed 단계), `design/`·`CLAUDE
 - 끝난 화면: 맞힌 개수, 최고 콤보, 점수, 틀린 단어 다시 보기(눌러서 발음 듣기), 다시 하기·다음 단계.
 - 단어·그림·음성은 다른 게임과 같은 것(`memory/words.js`, `memory/images/`, 브라우저 영어 음성). 터치만으로 할 수 있게(키보드 1~4 단축키도).
 - 기록: `game:'speed'`, 점수·성공(목표 개수 이상)·맞힌 수·틀린 단어(`missed`)를 같은 서버로 → 대시보드 '자주 틀린 단어'에 반영. 서버 `GAMES`에 'speed' 추가(재배포 필요).
+
+## 17. 5·6학년 단어 확장 (2026-12-04 요청, 사용자 승인: 17.9 추천안 9개 그대로)
+
+> 요청(2026-12-04): "좋아. 바꿔줘. 그리고 이 단어를 넣어서 게임을 어떻게 확장할지 계획을 세워줘."
+> 확정 단어표: `/mnt/project-files/plans/words-grade5-6-proposal.md` 2장(80개)
+> 교육과정 대조: `/mnt/project-files/plans/elementary-basic-words-2022.md` 4장
+> 함께 맞춘 계획: `/mnt/project-files/plans/spec-teacher-words.md` 10장(단어 한 겹 약속, 아직 사용자 승인 전)
+> 줄 번호는 커밋 `de02546` 기준이다. 앱은 실제로 띄워 보지 않았고 코드만 읽었다. 확인하지 못한 것은 "추측"이라고 적었다.
+
+### 17.0 한눈에 보기 (추천안)
+- **단어 데이터**
+  - `memory/words.js`에 `"5-1"`~`"6-2"` 네 묶음을 지금 모양 그대로 더한다.
+  - 항목은 `["영어","뜻","이모지"]`이고, 칸은 늘리지 않는다.
+- **학기 목록**
+  - 4곳에 따로 고정된 학기 목록을 없앤다: memory·listen·speed의 `SEMS`, 대시보드 `MEMORY_SEMS`.
+  - 대신 공통 단어 한 겹 `js/lib/words.js`(`window.FunEngWords`)에서 읽는다.
+  - spec-teacher-words 10장 약속을 따르고, 학년 묶음 함수 몇 개만 덧붙인다.
+- **학기 고르기 화면(B안)**
+  - 학기 카드 위에 "3·4학년 | 5·6학년" 묶음 단추를 둔다.
+  - 로그인 학년의 묶음이 먼저 열린다. 다른 묶음도 누르면 볼 수 있다.
+  - 학기 카드 4장의 배치는 지금 그대로다.
+- **색**
+  - 5·6학년 학기 색 4개를 더한다: 복숭아, 하늘(새 색), 라벤더, 라임(새 색).
+  - 8개 학기 모두 대비 기준을 넘도록 글자색을 맞춘다.
+- **보석 게임**
+  - 기본 단계 31~50을 더한다. 5·6학년 단어 20단계다.
+  - 9글자 이상인 scientist, restaurant는 보석 게임에서만 뺀다.
+- **듣고 쓰기·스피드 퀴즈**
+  - 새 단어 80개의 '비슷한 철자' 목록과 '한 문제에 함께 내지 않는 짝'을 데이터로 더한다.
+  - 같은 학기에서 오답을 뽑는 지금 규칙은 8개 학기에서도 맞다.
+- **그림**
+  - 기존 화풍으로 만든다. 비교 형용사 10장은 선생님이 확인한 뒤에 넣는다.
+  - 그림이 없어도 먼저 배포할 수 있다. 카드 뒤집기는 이모지를 보여 주고, 듣고 쓰기·스피드 퀴즈는 글자 문제만 낸다.
+- **기록 서버**
+  - 고칠 것도, 다시 배포할 것도 없다.
+  - 학기 규칙 `^([1-6]-[12])?$`가 이미 5-1~6-2를 받는다(17.6).
+
+### 17.1 지금 구조 (코드로 확인한 사실)
+
+#### 단어·그림 데이터
+- **`memory/words.js`**
+  - `window.WORDS = { "3-1": [[영어, 뜻, 이모지], ...], ... }` 모양이다. 학기 4개 × 20개 = **80개**.
+- **그림 파일**
+  - `memory/images/<영어>.png` 70장이 있다.
+  - 그림이 없는 단어는 10개다: read, write, draw, sit, open, cook, wash, wear, buy, make.
+  - 제안서 1장의 "기존 3·4학년 70개"는 그림 수다. 단어는 80개다.
+  - 새 80개를 기존 80개 전체와 다시 대조했다. 영어·이모지가 겹치지 않는다.
+- **`listen/images.js`**
+  - `window.LISTEN_IMAGES` 70개다. "그림이 있는 단어" 목록 역할을 한다.
+  - 듣고 쓰기·스피드 퀴즈는 이 목록에 있는 단어만 그림 문제로 낸다. 이모지로 대신하지 않는다.
+- **카드 뒤집기 그림**
+  - `LISTEN_IMAGES`를 보지 않는다.
+  - `memory/images/<영어>`를 png·jpg·jpeg·webp·gif 순서로 시도하고, 없으면 이모지를 보여 준다.
+- **기존 그림 규격과 화풍**
+  - 200×200 RGB, 흰 바탕, 19~60KB.
+  - 귀여운 스티커 그림: 두꺼운 진갈색 테두리, 파스텔 색, 작은 반짝이.
+
+#### 학기 3-1~4-2가 고정되었거나 `window.WORDS`·`LISTEN_IMAGES`를 직접 읽는 곳 (전부)
+
+| 파일:줄 | 지금 내용 | 바꾸는 방법 |
+|---|---|---|
+| `memory/index.html:499`, `539` | `window.WORDS` 직접 읽기, `wordsOf(sem)` | `FunEngWords.list(key)` |
+| `memory/index.html:519–520` | `SEMS`, `SEM_COLOR` (노랑·코발트·빨강·나이트) | `FunEngWords.sets()`의 `key`·`color` |
+| `memory/index.html:592` | 기록 서버 진도 맞추기(syncPlayer)에서 `SEMS` 돌기 | `sets()` 전체(8개) |
+| `memory/index.html:771` | 들어올 때 학기별 진도 칸 만들기 `SEMS.forEach(prog)` | `sets()` 전체 |
+| `memory/index.html:799–813` | 학기 카트 4개 그리기 | 묶음 단추 + 고른 묶음의 `sets({band})` |
+| `memory/index.html:860`, `866` | 단어 목록 창: 기본 `'3-1'`, 학기 칩 4개 | 추천 학기, 지금 묶음의 칩 |
+| `memory/index.html:893–897` | 순위 창: 기본 `'3-1'`, 학기 칩 4개 | 추천 학기, 지금 묶음의 칩 |
+| `memory/index.html:134–138` | `.t-*` 학기 색 class(이 파일 안). `.t-night`는 흰 글자(대비 2.49) | `css/clay-theme.css` 한 곳으로 옮김 |
+| `listen/listen.js:9`, `13` | `WORDS`·`LISTEN_IMAGES` 직접 읽기 | 한 겹 |
+| `listen/listen.js:16–17` | `SEMS`, `SEM_COLOR` | 한 겹 |
+| `listen/listen.js:53–62` | `INFO`·`EN_BY_SEM` 만들기(`^[a-z]+$` 거름) | `await ready()` 뒤에 한 겹에서 만들기 |
+| `listen/listen.js:75`, `237`, `263` | 기기에 하나뿐인 `db.sem`(기본 `'3-1'`) | 학생별 마지막 학기(17.3) |
+| `listen/listen.js:249–269`, `296–311`, `317` | 학기 단추, syncPlayer, `st.sem` 기본 `'3-1'` | 한 겹 |
+| `listen/listen.js:435` | 영어 오답 후보를 모든 학기에서 모음 | 묶음 규칙(17.4) |
+| `listen/listen.css:58`, `74–77`, `241` | 학기 단추 4열(≤820px 2열), 색 class(`.t-red` 흰 글자 대비 2.83) | 배치 그대로, 색 class는 clay-theme으로 |
+| `speed/speed.js:8`, `12`, `15–16`, `42–51` | `WORDS`·`LISTEN_IMAGES` 직접 읽기, `SEMS`·`SEM_COLOR`, `BY_SEM` | 한 겹 |
+| `speed/speed.js:63`, `221`, `252` | 기기에 하나뿐인 `db.sem` | 학생별 마지막 학기 |
+| `speed/speed.js:238–258`, `288–300`, `304` | 학기 단추, syncPlayer, `st.sem` | 한 겹 |
+| `speed/speed.css:62`, `78–81`, `293` | 4열, 색 class | 배치 그대로, 색 class는 clay-theme으로 |
+| `speed/quiz.js:54` | `CONFUSABLE` 4짝이 코드에 고정 | 데이터로 옮김(17.4) |
+| `js/services/sheet/data.js:21` | `MEMORY_SEMS` | 한 겹(포털이 스크립트를 불러옴) |
+| `js/services/sheet/data.js:322`, `329`, `336` | 학생 상세 학기 줄 = `MEMORY_SEMS` + 기록에 있는 학기 | 학생 학년 묶음 + 기록에 있는 학기 |
+| `js/services/sheet/data.js:25`, `360` | 보석 게임 전체 단계 `JEWEL_MISSIONS = 30` | 학년 묶음별 30·50 |
+| `js/services/sheet/demo.js:11–17`, `25–36`, `93–95`, `101`, `114`, `133` | 데모는 4학년 2반, 4-1·4-2만 | 바꾸지 않음(추천, 17.9 #9) |
+| `jewel/js/levels.js:70–460` | 기본 30단계(학기 개념 없음) | 31~50단계 추가(17.4) |
+| `jewel/js/levels.js:469–487` | 저장된 단계 목록(`gem_word_missions_v4`)이 있으면 그것만 씀 → 새 기본 단계가 안 보임 | 합치기 규칙(17.4) |
+| `jewel/js/game.js:43–52`, `89–106` | 항상 1단계부터 시작, 단계 고르기 `<select>` | 학년별 시작 단계, 묶음별 묶기 |
+
+#### 이미 5·6학년을 받는 곳 (바꿀 필요 없음)
+- **로그인**: 학년 목록 `GRADES: [3,4,5,6]`(`config.js`).
+- **기록 보내기**: `js/lib/records.js:149`가 `sem: text(f.sem, 5, /^([1-6]-[12])?$/)`이다.
+- **기록 서버 `server/aistudio/server.js`**
+  - 108행은 같은 학기 규칙이다.
+  - 120행은 memory·listen·speed에 학기를 꼭 요구한다.
+  - 494행 순위 API도 같은 규칙이다.
+  - 237행은 RAW로 쓴다. 그래서 '5-1'이 날짜로 바뀌지 않는다.
+- **학기 이름**: 카드 뒤집기의 `s[0]+'학년 '+s[2]+'학기'`는 그대로 '5학년 1학기'가 된다.
+- **대시보드 계산**
+  - `data.js:181–187` 최고 기록 비교는 문자열 비교라 5·6학년에도 맞다.
+  - `data.js:322/329/336`은 이미 "기록에 있는 학기"를 더한다.
+- **학년 알아내기**: 게임은 `?nick=학년-반-번호`로 열린다. `FunEngRecords.parseStudent(nick).grade`로 학년을 알 수 있다(`records.js:95`).
+
+### 17.2 words.js 구조와 공통 단어 한 겹
+
+#### 추가 형식
+```js
+window.WORDS = {
+  "3-1": [ /* 지금 그대로 */ ],
+  // ... "3-2", "4-1", "4-2" 그대로 ...
+  "5-1": [
+    ["doctor", "의사", "🩺"],
+    // ... 제안서 2장 표 순서대로 20개
+  ],
+  "5-2": [ /* 20개 */ ],
+  "6-1": [ /* 20개 */ ],
+  "6-2": [ /* 20개 */ ]
+};
+```
+- **값의 기준**: 순서와 값은 제안서 2장 표 그대로다. 17.9 #6에서 사용자가 승인한 손보기만 반영한다.
+- **넣을 단어(영어만 적음. 뜻·이모지는 제안서 표)**
+  - 5-1: doctor, nurse, farmer, pilot, singer, dancer, artist, police, scientist, violin, math, science, music, art, lunch, homework, piano, guitar, baseball, tennis
+  - 5-2: hospital, library, restaurant, bank, church, city, store, town, zoo, market, left, right, road, street, bridge, map, subway, taxi, airplane, walk
+  - 6-1: sunny, rainy, snowy, cloudy, windy, hot, cold, spring, summer, fall, winter, umbrella, sick, head, nose, tooth, ear, eye, exercise, water
+  - 6-2: trip, beach, mountain, sea, camping, ticket, movie, festival, camera, present, big, small, tall, long, fast, slow, heavy, light, old, young
+- **머리 주석에 넣을 규칙 4줄**
+  - 학기 열쇠는 `학년-학기`(`^[1-6]-[12]$`)다.
+  - 영어는 소문자 a~z 2~12자이고, 모든 학기를 통틀어 하나만 둔다.
+  - 뜻은 1~10자다.
+  - 그림 이름은 `images/<영어>.png`다.
+
+#### 판단: 학기 목록·학년 묶음을 words.js에 두지 않는다
+- **쓰지 않는 안**: 지침에 예로 나온 `window.SEMESTERS`를 words.js 안에 두는 안.
+  - spec-teacher-words 약속 1(words.js 모양 그대로)과 어긋난다.
+  - 선생님 단어 작업과 학기 목록을 두 곳에서 관리하게 된다.
+- **추천**
+  - 학기 목록은 단어 한 겹이 `Object.keys(window.WORDS)`를 정렬해 만든다.
+  - 학기 색은 한 겹 안의 `SET_META` 한 곳에 둔다.
+  - 학년 묶음은 학기 열쇠의 첫 글자로 계산한다. 따로 저장하지 않는다.
+- **결과**
+  - 학기가 늘어도 words.js에 묶음만 더하면 게임 4종·대시보드에 나타난다.
+  - 색은 `SET_META`에 한 줄만 더하면 된다. 색이 없으면 기본 회색을 쓴다.
+
+#### 단어 한 겹 `js/lib/words.js` (`window.FunEngWords`)
+- **기본 모양**: spec-teacher-words 10장 약속 3의 모양을 그대로 만든다. ES 모듈이 아닌 일반 `<script>`다.
+- **이 작업이 먼저 Build하는 경우(약속 7)**: "기본 단어·학기 목록·기본 그림만" 만든다.
+  - `ready()`는 바로 끝난다.
+  - `loadImages()`는 아무것도 하지 않고 끝난다.
+  - `status()`는 `{ teacherWords: 0, from: 'none' }`을 돌려준다.
+- **이 작업이 약속 3에 덧붙이는 것**: 기존 함수 모양은 바꾸지 않는다.
+```js
+FunEngWords.sets(opt)              // 항목마다 band 칸 추가:
+                                   //   { key:'5-1', grade:5, term:1, band:'5-6', count:20, extra:0, color:'peach' }
+                                   //   opt.band('3-4' | '5-6')를 주면 그 묶음만. opt.grade는 약속 3 그대로
+FunEngWords.bands()                // 단어가 있는 묶음 ['3-4', '5-6'] (하나뿐이면 묶음 단추를 숨김)
+FunEngWords.bandOf(grade)          // 3·4 → '3-4', 5·6 → '5-6', 그 밖(1·2학년 시험 번호, 모름) → '3-4'
+FunEngWords.suggestSet(grade, date)// 처음 열 학기. 3~8월 → 1학기, 9~2월 → 2학기 ('5' + 12월 → '5-2')
+                                   //   그 학기가 없으면 그 묶음의 첫 학기, 학년을 모르면 전체 첫 학기
+FunEngWords.poolKeys(key)          // 듣고 쓰기 영어 오답 후보 학기 = 그 학기의 묶음 + 아래 묶음
+                                   //   '3-1' → 3·4학년 4개(지금과 같음), '5-1' → 8개 전부
+```
+- **SET_META 8개**
+  - `{ '3-1':'yellow', '3-2':'cobalt', '4-1':'red', '4-2':'night', '5-1':'peach', '5-2':'sky', '6-1':'lavender', '6-2':'lime' }`
+  - 색 값과 글자색은 17.3 표를 따른다.
+- **이 덧붙임을 다른 계획에도 반영해야 한다**: 덧붙인 내용은 spec-teacher-words 약속 3에도 반영되어야 한다(그 파일은 이 작업에서 고치지 않음). 17.7 참고.
+- **불러오는 순서**: 약속 3의 순서를 따르고, 게임마다 아래처럼 바뀐다.
+  - 포털 `index.html`
+    - `config.js` → `js/lib/records.js` → `memory/words.js` → `listen/images.js` → `js/lib/words.js` → (모듈) `js/app.js`.
+    - 모듈은 나중에 실행되므로 대시보드 `data.js`가 `window.FunEngWords`를 읽을 수 있다.
+    - 한 겹이 없을 때를 대비해 지금 목록 4개로 돌아가는 안전 장치를 둔다.
+  - `memory/index.html`
+    - `../config.js` → `config.js` → `../js/lib/records.js` → `words.js` → `../listen/images.js`(새로 불러옴) → `../js/lib/words.js` → 게임 스크립트
+  - `listen/index.html`
+    - `../memory/words.js` → `similar.js` → `images.js` → `../js/lib/words.js` → `pick.js` → `listen.js`
+  - `speed/index.html`
+    - `../memory/words.js` → `../listen/similar.js` → `../listen/images.js` → `../js/lib/words.js` → `quiz.js` → `speed.js`
+  - `jewel/index.html`
+    - `../config.js` → `../js/lib/records.js` → `../memory/words.js` → `../js/lib/words.js` → `js/audio.js` → `js/levels.js` → …
+    - spec-teacher-words 9.5와 같다. `LISTEN_IMAGES`가 없으면 한 겹은 빈 목록으로 본다.
+- **시작 순서**
+  - 게임 4종의 시작 코드는 `await FunEngWords.ready()` 다음에 학기 단추·단어 목록을 만든다(spec-teacher-words 11.2).
+  - 이 작업 단계에서 `ready()`는 바로 끝나므로 화면이 늦어지지 않는다.
+
+#### 데이터 점검 결과 (Build가 스크립트로 다시 확인)
+- **형식**
+  - 80개 안에서 영어 중복이 없다.
+  - 기존 80개와 영어·이모지가 겹치지 않는다.
+  - 모두 `^[a-z]{2,12}$`를 만족한다.
+- **글자 수**
+  - 3글자 9, 4글자 18, 5글자 19, 6글자 20, 7글자 4, 8글자 8.
+  - 9글자(scientist) 1, 10글자(restaurant) 1.
+- **앞부분이 겹치는 단어**
+  - 같은 학기: art·artist(5-1).
+  - 다른 학기: sun·sunny, rain·rainy, snow·snowy, cloud·cloudy, sing·singer.
+  - 기존에도 bed·bedroom, car·carrot이 있었다.
+- **뜻이 같은 단어**: '눈'이 snow(4-1)와 eye(6-1) 두 단어의 뜻이다.
+- **소리가 같은 단어**: right(5-2)와 write(3-1).
+- **비슷한 이모지**
+  - 같은 학기에서 rainy ☔·umbrella ☂️(6-1), snowy ☃️·winter ⛄(6-1)이 비슷하다.
+  - road의 🛤️는 실제로 기찻길 그림이다.
+
+### 17.3 학년·학기 고르기 화면
+
+#### 안 비교
+
+| | A. 8개 학기를 한 화면에 | **B. 학년 묶음 단추 (추천)** | C. 로그인 학년만 |
+|---|---|---|---|
+| 화면 | 카드 8장. 카드 뒤집기는 2열×4줄이 되어 시작 단추가 밀려 내려감(360px에서 스크롤) | 지금 4장 배치 그대로 + 단추 줄 하나 | 2장 + "다른 학년 보기" 단추 |
+| 로그인 학년 반영 | 없음(강조 표시만 가능) | 자기 묶음이 먼저 열림 | 자기 학년만 보임 |
+| 복습·선행 | 바로 | 단추 한 번 | 펼치기 한 번 |
+| 색 | 한 화면에서 8색이 모두 달라야 함 | 한 번에 4색만 보임 | 2색 |
+| 3·4학년 영향 | 화면이 크게 바뀜 | 거의 없음(단추 줄 하나) | 3학년이 4학년 단어를 보려면 펼쳐야 해서 지금보다 불편함 |
+| 만들기 | 쉬움 | 보통 | 보통 |
+
+- **추천: B안**
+  - 지금 화면을 거의 그대로 두면서 5·6학년이 자기 단어를 바로 찾는다.
+  - 5·6학년이 3·4학년 단어를 복습하기도 쉽다.
+
+#### B안 상세
+- **자리**
+  - 학기 카드(카트) 목록 바로 위에 단추 2개를 둔다: "3·4학년", "5·6학년".
+  - 카드 뒤집기·듣고 쓰기·스피드 퀴즈 세 게임에 똑같이 둔다.
+- **모양**
+  - Clay 파스텔을 따르고, `css/clay-theme.css`에 `.bandtabs`와 `.bandtab`을 더한다.
+  - 높이 48px 이상인 알약 모양에 2px 남색(ink #1f2547) 테두리를 쓴다.
+  - 고르지 않은 단추는 흰 바탕에 남색 글자, 고른 단추는 남색 바탕에 흰 글자다.
+  - `:focus-visible` 테두리는 clay-theme 규칙을 그대로 쓴다.
+- **접근성**
+  - 묶음을 `role="group" aria-label="학년 고르기"`로 감싸고, 단추마다 `aria-pressed`를 단다.
+  - 이것은 카드 뒤집기 학기 칩(`memory/index.html:866`)과 같은 방식이다.
+- **표시**
+  - 로그인 학년 묶음 단추에 작은 "내 학년" 배지(노랑 알약)를 붙인다.
+- **숨김**
+  - `FunEngWords.bands()`가 하나뿐이면 묶음 단추 줄을 숨긴다.
+  - 그래서 1단계(17.8)를 배포해도 5·6학년 단어가 들어가기 전에는 화면이 지금과 같다.
+- **카드 배치**: 고른 묶음의 학기 4장을 지금 배치 그대로 보여 준다.
+  - 카드 뒤집기 `.carts`는 2열이고, ≤560px에서 1열이다.
+  - 듣고 쓰기·스피드 퀴즈 `.sems`는 4열이고, ≤820px에서 2열이다.
+- **같은 묶음만 보이는 곳**
+  - 순위 창과 단어 목록 창(WORDS.EXE)의 학기 칩.
+  - 처음에는 지금 묶음의 학기만 보인다. 다른 묶음은 위쪽 묶음 단추로 바꾼다.
+- **연습·미리 보기**: 학생 번호 없이 열린 경우에는 3·4학년 묶음이 먼저 열린다.
+
+#### 처음 열리는 학기
+- **듣고 쓰기·스피드 퀴즈**: `sel.sem`을 아래 순서로 정한다.
+  1. 이 학생의 마지막 학기다. `db.players[NICK].sem`에 새로 저장한다. 지금은 기기 전체에 `db.sem` 하나뿐이라 같은 컴퓨터를 쓰는 다른 학생의 학기가 열린다.
+  2. `db.sem`이 로그인 학년과 같은 묶음이면 그것을 쓴다. 옛 저장값을 이어 쓰기 위해서다.
+  3. `FunEngWords.suggestSet(학년, 오늘)`를 쓴다. 예: 12월에 5학년 → '5-2', 4학년 → '4-2'.
+- **3·4학년에게 생기는 변화**
+  - 저장된 학기가 없는 3·4학년 학생은 '3-1' 대신 자기 학년·학기가 먼저 선택된다(17.9 #3).
+- **카드 뒤집기**
+  - 미리 골라 두는 학기가 없다. 그래서 묶음 단추만 로그인 학년 묶음으로 열린다.
+  - (선택) 추천 학기 카트에 "지금 학기" 배지를 단다.
+  - 단어 목록 창·순위 창의 기본 학기(860, 894행 `'3-1'`)는 추천 학기로 바꾼다.
+
+#### 학기 색 8개
+- **대비 계산 방법**: WCAG 공식으로 계산했다(화면에서 잰 값이 아님).
+
+| 학기 | 색 토큰 | 값 | 글자색 | 대비 |
+|---|---|---|---|---|
+| 3-1 | `--yellow` | #f5b83d | 남색 | 8.35 |
+| 3-2 | `--cobalt` | #7c5cff | 흰색(지금 그대로) | 4.35 (큰 글자 기준 3 통과. 남색은 3.42) |
+| 4-1 | `--red` | #ff5fa2 | **남색으로** (듣고 쓰기 흰 글자 2.83 → 고침) | 5.24 |
+| 4-2 | `--night` | #14b8a6 | **남색으로** (카드 뒤집기 흰 글자 2.49 → 고침) | 5.97 |
+| 5-1 | `--peach`(있음) | #ffb38a | 남색 | 8.53 |
+| 5-2 | `--sky`(새 토큰) | #38a3f5 | 남색 | 5.46 |
+| 6-1 | `--lavender`(있음) | #a78bfa | 남색 | 5.46 |
+| 6-2 | `--lime`(새 토큰) | #a3d65c | 남색 | 8.72 |
+
+- **`--green`(#22b573)은 쓰지 않는다**: 성공 표시 전용이다.
+- **색 class를 한 곳으로**
+  - 지금 세 파일에 따로 있는 `.t-*` class를 `css/clay-theme.css` 한 곳에 모은다: `memory/index.html:134–138`, `listen/listen.css:74–77`, `speed/speed.css:78–81`.
+  - 그런 다음 세 파일에서 지운다.
+  - 새 class: `.t-peach`, `.t-sky`, `.t-lavender`, `.t-lime`.
+- **색만으로 구별하지 않는다**: 학기 카드에는 지금처럼 "5학년 1학기" 글자가 함께 있다.
+- **`design/DESIGN.md`**
+  - 색 표에 `--sky`, `--lime`을 더하고 학기 색 표를 적는다.
+  - 사용자 승인 뒤 1단계 Build에서 한다.
+
+### 17.4 게임별 반영
+
+#### 카드 뒤집기 (`memory/index.html`)
+- **학기 선택**: 17.3 B안을 따른다. 진도 칸(771)과 syncPlayer(592)는 `sets()` 전체 8개를 돈다.
+- **그림**
+  - 지금 `resolveImg` 그대로 둔다: 기본 그림 여러 확장자를 시도하고, 없으면 이모지 `.emo`.
+  - 5·6학년 그림이 없는 동안에는 이모지 카드가 나온다.
+- **긴 단어**
+  - 카드 글자 크기는 `min(.28, 1.3/글자수)` × 카드 폭이다. restaurant(10자)는 카드 폭의 13%다.
+  - 360px 화면의 카드 수가 가장 많은 단계에서 읽히는지 Review가 확인한다(추측: 10px 안팎).
+  - 너무 작으면 최소 글자 크기를 정하고 자간을 줄인다.
+- **단계별 단어 수**: 단계 1~5의 단어 수는 지금 그대로다(5단계 8개). 학기마다 20개라 충분하다.
+- **저장**: 저장 키 `wordcard-game-v1`의 진도는 학기 열쇠별이라 그대로 늘어난다.
+
+#### 보석 게임 (`jewel/`)
+- **안 비교**
+  - J1: 그대로 둔다. 5·6학년 단어 없음.
+  - **J2(추천)**: 기본 단계 31~50을 더한다. 5·6학년 단어를 손으로 고른 20단계다.
+  - J3: 학기를 고르면 그 학기 단어로 코스를 자동으로 만든다.
+    - spec-teacher-words 9.5의 "추가 단어로 코스 만들기"와 같은 기능이다. 그쪽에서 만들도록 미룬다.
+- **J2 단계 표**: 부록 C. 학기마다 5단계, 등급 5개(초급·중급·고급·전문가·마스터) × 4단계.
+  - 각 단계의 설정 칸은 같은 등급 기존 단계의 칸을 그대로 따른다: `difficulty`, `gridSize`, `targetSwapDistance`, `timeLimit`, `dummyLetters`, 방해 글자·와일드카드.
+  - 두 단어 단계는 기존 두 단어 단계와 같은 방식이다(`words` 배열에 2개).
+  - id는 `g56-easy-1` … `g56-mst-4`다. 기록 규칙 `^[A-Za-z0-9_-]*$`, 40자 이하.
+- **보드 한계**
+  - 격자는 최대 8×8이라 3~8글자 단어만 쓴다. 9글자 이상(scientist, restaurant)은 보석 게임에서만 뺀다.
+  - 보석 색(`CLAY_PALETTE`)이 12개라 한 판의 서로 다른 글자는 12개 이하여야 한다. 부록 C의 단계는 모두 11개 이하다.
+  - 반복 글자(ZOO, EXERCISE)와 두 단어 단계는 `board.js` `initBoard`의 100번 시도 안에 만들어지는지 Review가 시뮬레이션한다(추측).
+- **뜻 표시**
+  - `COMMON_WORD_DICT`를 먼저 찾고, 없으면 `FunEngWords.meaning(en)`을 쓴다(예: '미술 🖼️'). spec-teacher-words 9.5와 같다.
+  - `COMMON_WORD_DICT`의 이모지 2개를 words.js와 맞춘다.
+    - `DOCTOR '의사 🧑‍⚕️'` → `'의사 🩺'`
+    - `SUMMER '여름 🏖️'` → `'여름 🍉'`. 🏖️는 beach의 이모지다.
+  - (선택) 같은 사전에 두 번 있는 `PIZZA` 열쇠 하나를 지운다.
+- **단계 고르기(`game.js:89–106`)**
+  - `<optgroup>`으로 묶는다: "3·4학년 (1~30)", "5·6학년 (31~50)", "선생님 코스".
+  - 선생님 코스(`custom-`)만 있으면 그 묶음 하나만 보인다.
+- **시작 단계(`game.js:43–52`)**
+  - 로그인 학년이 5·6이면 첫 `g56-` 단계(31)에서 시작한다. 그 밖에는 지금처럼 1단계다.
+  - 고르기 상자로 어느 단계든 고를 수 있다.
+- **저장된 단계 목록 합치기(`levels.js:469–487`)**
+  - 저장본에 기본 id(`custom-`가 아닌 것)가 하나라도 있으면, 저장본에 없는 기본 단계를 기본 순서대로 뒤에 붙인다.
+  - 선생님이 고친 기본 단계는 고친 그대로 둔다.
+  - `custom-`만 있는 저장본은 손대지 않는다. `applyGradeWordBatch()`로 통째로 바꾼 경우다.
+- **기록**
+  - `level`은 지금처럼 목록 순서+1이라 31~50이 된다.
+  - `mission`은 `g56-…`이다.
+  - `words`는 `HOT&COLD`처럼 대문자와 `&`라 규칙 `^[A-Za-z& ]*$`를 통과한다.
+- **문서**: `jewel/README.md`에 31~50단계를 적는다.
+
+#### 듣고 쓰기 (`listen/`)
+- **학기 선택**: 17.3 B안을 따르고, 학생별 마지막 학기를 쓴다.
+- **단어 목록**: `INFO`·`EN_BY_SEM`은 한 겹에서 만든다. 영어가 전체에서 하나라 `INFO[영어]`가 덮어써지는 일이 없다.
+- **영어 오답 후보 범위(새 규칙)**
+  - `englishDistractors(answer, sem, bySem, …)`에 넘기는 `bySem`을 `FunEngWords.poolKeys(sem)`의 학기만으로 줄인다.
+  - 3·4학년 학기는 지금과 똑같다. 5·6학년 단어가 3학년 오답으로 나오지 않는다.
+  - 5·6학년 학기는 8개 학기 전체를 쓴다.
+  - `pick.js` 계산은 그대로다.
+- **소리가 같은 단어 막기**
+  - `listen/similar.js`에 `window.LISTEN_SOUNDALIKE = [['right','write'], ['road','rode'], ['sea','see'], ['nose','knows'], ['eye','i']]`를 더한다.
+  - `pick.js`의 `add()`가 답과 짝인 단어를 건너뛴다.
+  - 지금 단어로 실제로 걸리는 것은 right·write뿐이다. 5-2 right 문제에 3-1 write가 오답으로 나올 수 있다.
+  - 3-1 write 문제는 묶음 규칙 때문에 right가 나오지 않는다.
+- **비슷한 철자 목록**
+  - 새 80개 항목을 `LISTEN_SIMILAR`에 더한다. 초안은 부록 A다.
+  - 자동 고르기로는 긴 단어의 오답이 엉성하다. 예: umbrella → summer·exercise·library.
+  - 기존 규칙을 지킨다: 초등 수준의 실제 단어, 동음이의어 금지, 비속어 금지.
+  - Build는 초안 단어를 기본 어휘 799개(`elementary-basic-words-2022.md`)와 대조한다. 목록 밖 단어는 되도록 바꾸고, 남기는 단어는 이유를 적는다.
+- **그림 목록**
+  - 그림 파일이 들어온 묶음만 `listen/images.js`에 학기 주석과 함께 더한다(17.5).
+  - 그림 뭉치는 같은 학기에 그림이 (장수−1)개 이상일 때만 나온다(`canPic`). 그림이 없는 동안에는 영어·한글 뭉치만 나온다.
+- **긴 단어·입력**
+  - 입력 칸 최대 15자(`MAX_INPUT`)는 restaurant 10자보다 크다.
+  - 뭉치 글자 맞추기(`fitBunch`, 최소 12px)가 360px에서 restaurant·scientist에 맞는지 Review가 확인한다.
+- **같은 학기 앞부분 겹침**
+  - art·artist는 `conflicts()`(`pick.js:45–47`)가 이미 두 뭉치를 함께 띄우지 않는다.
+  - 오답으로 함께 보이는 것은 좋은 함정이라 막지 않는다. 오답은 터지지 않는다.
+- **발음**: 브라우저 영어 음성으로 80개를 모두 들어 본다(Review). 'present'(명사·동사 강세)를 특히 본다.
+
+#### 스피드 퀴즈 (`speed/`)
+- **학기 선택**: 17.3 B안을 따르고, 학생별 마지막 학기를 쓴다.
+- **"같은 학기에서 오답" 규칙은 8개 학기에서도 맞다**
+  - 학기마다 20개라 오답 후보가 19개다.
+  - 헷갈리는 짝을 빼도(단어당 최대 3개: snowy, cold, big) 15개 이상 남는다. 4지선다의 오답 3개를 채우고도 남는다.
+  - 한글 뜻 보기: 새 학기 안에는 같은 뜻이 없다. '큰'(big)과 '키가 큰'(tall)은 헷갈리는 짝으로 막는다.
+  - '눈' 겹침(snow 4-1·eye 6-1)은 학기가 달라 한 문제에 함께 나오지 않는다.
+- **그림 문제**
+  - `picOptionsOk`는 같은 학기에 그림이 있는 다른 단어가 (보기 수−1)개 이상일 때만 그림 보기를 만든다(지금 규칙).
+  - 그림이 없는 동안 유형 ②와 그림 문제는 저절로 빠진다. 유형 ④(소리)는 영어 보기로 나온다.
+- **헷갈리는 짝(`CONFUSABLE`)을 데이터로 옮김**
+  - 지금 `quiz.js:54`에 4짝이 고정되어 있다.
+  - 이것을 `listen/similar.js`의 `window.WORD_CONFUSABLE`로 옮긴다(스피드 퀴즈가 이미 이 파일을 불러옴).
+  - `speed.js`가 `ctx.confusable`로 넘긴다.
+  - 기존 4짝과 부록 D의 새 짝을 모두 넣는다.
+- **5단계 함정 보기**
+  - 새 80개의 함정은 `LISTEN_SIMILAR`의 새 항목에서 나온다.
+  - `PAST_TENSE` 거르기는 그대로 둔다. 6-2가 '과거 경험' 묶음이지만 단어표에 과거형은 없다.
+- **새 규칙: 앞부분이 겹치는 단어는 보기에 함께 넣지 않는다**
+  - 함정과 같은 학기 오답 모두에 적용한다. 조건은 `a.startsWith(b) || b.startsWith(a)`다.
+  - 막는 경우: singer 그림 → 'sing', artist → 'art', rainy → 'rain' 처럼 그림·뜻 문제에서 답이 둘로 보이는 경우.
+  - 기존 eraser → 'erase', ruler → 'rule' 함정도 같이 고쳐진다. 이것이 3·4학년에서 바뀌는 유일한 점이다.
+
+#### 뜻이 여럿이거나 그림으로 헷갈리는 단어
+
+| 단어 | 문제 | 처리 |
+|---|---|---|
+| left, right | 화살표만 보면 둘이 짝 | 글자 없는 방향 표지판 그림. 같은 학기라 함께 나와도 답이 하나라 좋은 듣기 연습 → 그대로 둠 |
+| right | '옳은' 뜻도 있음, write와 소리 같음 | 뜻은 '오른쪽' 하나만. 듣고 쓰기 소리 같은 단어 막기 |
+| light | '빛' 뜻도 있음 | 뜻 '가벼운', 그림은 깃털(저울). 비교 형용사라 그림은 선생님 확인 뒤(17.5) |
+| old | '오래된' 뜻도 있음 | 뜻 '나이 든', 그림은 할아버지. young과 짝 |
+| cold | '감기' 뜻도 있음, 겨울·눈과 그림이 비슷 | 그림은 눈 없이 떠는 아이. 스피드 퀴즈에서 sick·winter·snowy와 함께 내지 않음 |
+| sick | 감기 걸린 아이 그림과 비슷 | 체온계·침대 그림. cold와 함께 내지 않음 |
+| fall | '떨어지다' 뜻도 있음 | 뜻 '가을', 그림은 떨어지는 단풍잎(사람이 넘어지는 그림 금지) |
+| eye | 뜻 '눈'이 snow와 같음 | 뜻을 '눈(신체)'로 바꾸기 추천(17.9 #6). snowy와 함께 내지 않음 |
+| tooth | 뜻 '이' 한 글자는 '이것'·숫자 2와 헷갈림 | '이(치아)'로 바꾸기 추천(17.9 #6) |
+| art, artist / science, scientist | 그림이 비슷 | art = 액자 그림만(사람 없음), artist = 그리는 사람. science = 현미경·플라스크만, scientist = 보안경 쓴 사람. 스피드 퀴즈 짝 막기 |
+| head | 이모지 🗣️는 '말하는 머리' | 그림이 생기면 해결. 이모지는 그대로 |
+| present | '현재·발표하다' 뜻, 발음 강세 | 뜻 '선물'. 음성은 Review에서 확인(추측) |
+
+### 17.5 그림 80장 확보
+- **규칙(기존과 같음)**
+  - 파일 이름은 `memory/images/<영어>.png`이고, 소문자 영어 그대로다.
+  - 200×200 정사각, PNG, 흰 바탕(투명 아님), 60KB 이하.
+  - 그림 안에 글자·숫자·간판 글씨를 넣지 않는다. 듣고 쓰기의 답이 그림에 보이면 안 되기 때문이다. 예: TAXI, HOSPITAL, BANK 글씨는 기호로 대신한다.
+- **화풍 기준**
+  - 기존 그림 3장을 기준으로 삼는다: `teacher.png`(사람), `bus.png`(탈것), `rain.png`(날씨).
+  - 귀여운 스티커 그림, 두꺼운 진갈색 테두리, 파스텔 색, 작은 반짝이, 가운데 배치.
+- **만드는 방법(단계별, 기존 방식)**
+  1. Canva 또는 ChatGPT에 기준 그림 3장을 함께 올린다. 그리고 같은 문장 틀로 만든다. 예시 문장: "cute kawaii sticker illustration of {장면}, thick dark brown outline, soft pastel colors, plain white background, small sparkles, centered, no text, no letters, no numbers, square".
+  2. 장면 문장은 부록 B를 쓴다.
+  3. 200×200으로 줄이고 PNG로 저장한다. 60KB가 넘으면 색 수를 줄여 압축한다.
+  4. 선생님(사용자)이 학기 묶음 20장을 한 번에 보고 화풍·뜻이 맞는지 확인한다.
+  5. 통과한 묶음을 `memory/images/`에 넣는다. 같은 커밋에서 `listen/images.js`에 그 단어들을 학기 주석과 함께 더한다.
+- **순서(묶음 하나씩 따로 배포 가능)**
+  - 1차: 5-2·6-2(지금이 2학기). 6-2는 비교 형용사를 뺀 10장이다.
+  - 2차: 5-1·6-1(3월 새 학년 전).
+  - 3차: 비교 형용사 10장(big, small, tall, long, fast, slow, heavy, light, old, young).
+    - 대비 그림(큰 공·작은 공 등)은 둘 중 무엇이 답인지 헷갈릴 수 있다.
+    - 그래서 선생님이 본 뒤에 파일을 넣는다.
+    - 파일을 넣으면 카드 뒤집기는 저절로 그림을 쓰므로, 확인 전에는 파일 자체를 넣지 않는다.
+- **이모지 대신 보여 주기는 유지한다(추천)**
+  - 카드 뒤집기는 그림이 없으면 이모지를 보여 준다.
+  - 듣고 쓰기·스피드 퀴즈는 지금처럼 이모지를 쓰지 않고 글자 문제만 낸다.
+- **그림보다 단어를 먼저 배포해도 된다**
+  - 위 동작이 저절로 이루어지므로 오류가 없다.
+  - Review가 "그림 0장인 학기"로 3게임을 확인한다.
+- **문서**
+  - `memory/images/그림_넣는_방법.txt:17–24`에 5·6학년 단어와 규칙을 더한다.
+  - `memory/README.md:14`, `listen/README.md:11`, `speed/README.md:18`, `SHARE.md:119`, `HANDOFF.md:19`의 "3-1~4-2" 표현을 고친다.
+
+### 17.6 기록·교사 대시보드
+- **기록 값**
+
+| 게임 | sem | level | mission | words |
+|---|---|---|---|---|
+| memory·listen·speed | '5-1'~'6-2' | 1~5 | (빈칸) | (빈칸) |
+| jewel | '' | 31~50 | 'g56-…' | 'HOT&COLD' 등 |
+
+- **기록 서버는 바꾸지 않는다. 다시 배포도 없다.** 직접 확인했다.
+  - `js/lib/records.js:149`: `/^([1-6]-[12])?$/`
+  - `server/aistudio/server.js:108`: 같은 규칙. 120행은 memory·listen·speed에 학기가 꼭 있어야 한다는 규칙. 494행 순위 API도 같은 규칙.
+  - 보석 기록 칸 규칙: mission `^[A-Za-z0-9_-]*$` 40자, words `^[A-Za-z& ]*$` 80자, level 0~999.
+  - 시트 쓰기는 RAW라 '5-1'이 날짜로 바뀌지 않는다(237행).
+- **배포된 서버가 저장소의 `server.js`와 같은지는 확인하지 못했다(추측).**
+  - 2단계 배포 뒤 사용자가 시험 번호(예: 1학년 99반 1번)로 5-1 한 판을 해 보고 대시보드에 보이는지 확인하면 된다(선택).
+  - Build·Review는 실제 서버에 보내지 않는다.
+- **대시보드**
+  - 반·기간·게임 필터: 학기와 관계없어 그대로 둔다.
+  - 학생 상세의 학기 줄(`data.js:322/329/336`)
+    - `MEMORY_SEMS` 대신 그 학생 학년 묶음의 4학기에 기록이 있는 다른 학기를 더한다.
+    - 예: 5학년이 3-2를 복습했으면 5-1~6-2와 3-2 줄이 보인다.
+  - 보석 전체 단계(`data.js:25, 360`): 3·4학년은 30, 5·6학년은 50이다. 지금처럼 최고 단계가 더 크면 그 값을 쓴다.
+  - 자주 틀린 단어: 영어 소문자라 규칙 `^[a-z ,]*$`를 통과한다. 바꾸지 않는다.
+  - CSV: 학기 칸에 '5-1'이 그대로 나간다.
+    - 엑셀에서 열면 날짜처럼 보일 수 있다(추측).
+    - 이것은 '3-1'과 같은 기존 문제라 이번에는 바꾸지 않는다.
+- **데모 데이터(`demo.js`)**: 4학년 2반 그대로 둔다(추천). 5·6학년 데모 반은 나중에 따로 정한다(17.9 #9).
+- **백엔드 질문 없음**: 서비스·구조·시트 열이 바뀌지 않으므로 CLAUDE.md의 "백엔드는 사용자에게 묻기"에 해당하는 결정이 없다.
+
+### 17.7 교사 단어·그림 추가 기능과의 연결 지점
+- **참조**: `/mnt/project-files/plans/spec-teacher-words.md` **10장(5·6학년 단어 확장과의 약속, 약속 1~8)**. 이 장은 그 약속을 따른다. 그 계획은 아직 사용자 승인 전이므로, 바뀌면 17.2와 이 절을 맞춰 고친다.
+- **약속별로 이 장이 지키는 것**
+  - 약속 1: words.js 모양 그대로, 칸을 늘리지 않음 → 17.2.
+  - 약속 2: 게임·대시보드는 `window.WORDS`·`LISTEN_IMAGES`·고정 `SEMS`를 직접 읽지 않음 → 17.1 표의 모든 곳을 한 겹으로 바꿈.
+  - 약속 3: 한 겹 모양을 그대로 쓴다.
+    - 이 장이 덧붙이는 것: `band` 칸, `bands()`, `bandOf()`, `suggestSet()`, `poolKeys()`, `SET_META`의 5·6 색.
+    - **이 덧붙임은 spec-teacher-words 약속 3에도 반영해야 한다(코디네이터 확인 필요).**
+  - 약속 4: 합치기에서 기본 단어가 이긴다.
+    - 80개가 기본 단어가 된다. 그래서 선생님이 그 전에 같은 영어(예: doctor)를 추가해 두었다면, 그 단어는 새 단어가 되지 않는다.
+    - 대신 '그림만 더하기'로 바뀐다. 그 단어에 기본 그림이 없을 때만 해당된다.
+  - 약속 5·9.1: 선생님 단어는 v1에서 기본 단어에 있는 학기에만 더할 수 있다. 이 작업 뒤에는 5-1~6-2에도 더할 수 있다.
+  - 약속 6: 기록 규칙 그대로 → 17.6에서 확인.
+  - 약속 7: 한 겹은 먼저 Build하는 쪽이 만든다 → 17.8 1단계. 그 작업이 먼저 만들었으면 1단계는 덧붙임만 한다.
+  - 약속 8: 영어 단어는 전체에서 하나 → 17.2 점검 결과 이상 없음.
+- **새 단어 데이터가 지켜야 할 점(요약)**
+  - 학기 열쇠는 `^[1-6]-[12]$`다.
+  - 항목은 `["영어","뜻","이모지"]`이고, 영어는 `^[a-z]{2,12}$`로 전체에서 하나, 뜻은 1~10자다.
+  - 그림은 `memory/images/<영어>.png`(200×200)이다. "그림 있음" 표시는 `listen/images.js`이고, 한 겹에서는 `hasImage()`로 읽는다.
+  - 학기 색은 `SET_META` 한 곳에 둔다. 학년 묶음은 열쇠 첫 글자로 계산한다.
+- **그림 빈자리와 보석 코스**
+  - 5·6학년 그림이 늦어지면 학교마다 선생님 '그림만 더하기'(spec-teacher-words 9.1)로 채울 수 있다.
+  - 보석 게임의 학기별 자동 코스(J3)는 그쪽 9.5 "추가 단어로 코스 만들기"로 대신한다.
+
+### 17.8 작업 순서 (Build 단계)
+- **진행 방식**
+  - 단계마다 Build(지침 파일) → Review(별도 서브에이전트, review.md) → Embed(커밋·푸시) 순서로 하고, 단계마다 따로 배포할 수 있다.
+  - 서버는 다시 배포하지 않는다.
+- **지침 파일 번호**: 14번부터 쓴다. spec-teacher-words의 지침은 그다음 빈 번호를 쓴다.
+- **모든 단계 공통 Review**
+  - 콘솔 오류 0.
+  - 화면 폭 360·430·768·1024px.
+  - 실제 기록 서버에 요청하지 않는다. 가짜 서버 `MEMORY_STORE=1` 또는 체험 모드로 확인한다.
+  - 서비스 계정 키·SHEET_ID·교사 코드를 어디에도 적지 않는다.
+
+#### 1단계 — 단어 한 겹 + 학년 묶음 화면 틀 (5·6학년 단어는 아직 없음)
+- **지침**: `instructions/14-build-words-layer.md`, `instructions/15-review-words-layer.md`
+- **바뀌는 파일**
+  - 새 파일: `js/lib/words.js`.
+    - 선생님 단어 작업이 이미 만들었으면 새로 만들지 않는다.
+    - 대신 `band`·`bands()`·`bandOf()`·`suggestSet()`·`poolKeys()`·`SET_META`만 더한다.
+  - 게임 화면: `memory/index.html`, `listen/index.html`·`listen.js`·`listen.css`, `speed/index.html`·`speed.js`·`speed.css`.
+  - 공통·포털: `css/clay-theme.css`(묶음 단추, 색 class 8개, `--sky`·`--lime`), `index.html`(스크립트 3개), `js/services/sheet/data.js`.
+  - 문서: `design/DESIGN.md`(승인 시), spec 4장 파일 구조에 `js/lib/words.js` 한 줄.
+- **완료 기준**
+  - 고정 학기 목록 4곳이 사라진다.
+  - 3·4학년 화면은 대비를 고친 글자색과 처음 열리는 학기 추천 말고는 지금과 같다. 묶음이 하나라 묶음 단추는 숨는다.
+  - 학생별 마지막 학기가 저장된다.
+- **Review**
+  - 회귀: 4게임의 학기 단추·단어·그림·기록 값(sem·level)이 이전과 같은지 본다.
+  - 카드 뒤집기의 jpg·webp 그림이 그대로 뜨는지 본다.
+  - 시험용 페이지에서만 가짜 5-1 묶음을 넣었을 때:
+    - 묶음 단추가 나오는지,
+    - `?nick=5-1-01`에서 5·6학년 묶음이 먼저 열리는지,
+    - 12월에 `suggestSet(4)`가 '4-2'인지 본다. 커밋하지 않는다.
+  - 같은 기기에서 학생 두 명이 서로 다른 학기를 기억하는지 본다.
+  - 대비 값과 `aria-pressed`를 확인한다.
+
+#### 2단계 — 5·6학년 단어 80개 넣기
+- **지침**: `instructions/16-build-grade56-words.md`, `instructions/17-review-grade56-words.md`
+- **바뀌는 파일**
+  - `memory/words.js`: 80개와 머리 주석. 17.9 #6을 승인하면 이모지 4개와 뜻 2개를 손본다.
+  - `listen/listen.js`: 오답 후보 묶음 규칙.
+  - `listen/similar.js`, `listen/pick.js`: `LISTEN_SOUNDALIKE`.
+  - 대시보드: `js/services/sheet/data.js`(학생 상세 학기 줄 확인).
+  - 문서: `memory/README.md`, `listen/README.md`, `speed/README.md`, `SHARE.md`, `HANDOFF.md`.
+- **완료 기준**
+  - 3게임에서 8개 학기를 고를 수 있다.
+  - 그림 0장이어도 오류가 없다. 카드 뒤집기는 이모지, 듣고 쓰기·스피드 퀴즈는 글자 문제만 나온다.
+  - 가짜 서버에 sem '5-2' 기록이 저장되고, 대시보드 학생 상세에 보인다.
+- **Review**
+  - 점검 스크립트: 중복, `^[a-z]{2,12}$`, 뜻 1~10자, 학기마다 20개, 기존 단어와 겹침 없음.
+  - 3-1 듣고 쓰기 오답 1,000번 시뮬레이션에 5·6학년 단어가 0번인지 본다.
+  - right 문제에 write가 0번인지 본다.
+  - restaurant·scientist가 360px에서 카드·뭉치에 들어가는지 본다.
+  - 80개 발음을 들어 본다(Chrome·Edge·Safari 중 2개).
+  - 5학년 학생의 묶음 기본값을 확인한다.
+
+#### 3단계 — 듣고 쓰기 비슷한 철자 + 스피드 퀴즈 헷갈리는 짝
+- **지침**: `instructions/18-build-grade56-distractors.md`, `instructions/19-review-grade56-distractors.md`
+- **바뀌는 파일**
+  - `listen/similar.js`: 80개 항목, `WORD_CONFUSABLE`.
+  - `speed/quiz.js`: `CONFUSABLE`를 `ctx`에서 받기, 앞부분 겹침 규칙.
+  - `speed/speed.js`: `ctx.confusable` 넘기기.
+- **완료 기준**
+  - 새 80개 모두 함정 단어 2~4개가 있다.
+  - 스피드 퀴즈 5단계에서 헷갈리는 짝·앞부분 겹침 단어가 한 문제에 함께 나오지 않는다.
+- **Review**
+  - 함정 단어가 실제 초등 단어인지, 799개 목록 대조 결과와 목록 밖 단어의 이유를 본다.
+  - 동음이의어·과거형이 없는지 본다.
+  - 학기마다 1,000문제 시뮬레이션: 같은 보기 중복, 금지 짝, 답이 둘로 보이는 보기가 0인지 본다.
+  - 3·4학년에서 바뀐 것이 eraser·ruler 함정뿐인지 본다.
+
+#### 4단계 — 보석 게임 31~50단계
+- **지침**: `instructions/20-build-grade56-jewel.md`, `instructions/21-review-grade56-jewel.md`
+- **바뀌는 파일**
+  - `jewel/index.html`: 스크립트 2개.
+  - `jewel/js/levels.js`: 20단계, 뜻 보충, 이모지 2개, 저장본 합치기.
+  - `jewel/js/game.js`: optgroup, 학년별 시작.
+  - `js/services/sheet/data.js`: 보석 전체 단계 30/50.
+  - 문서: `jewel/README.md`.
+- **완료 기준**
+  - 5·6학년은 31단계에서 시작하고, 3·4학년은 1단계에서 시작한다.
+  - 저장본이 있는 기기에서도 31~50단계가 보인다. 선생님 코스만 있는 기기는 그대로다.
+- **Review**
+  - 20단계 × 200번 보드 생성: 실패·대체 배치 0, 서로 다른 글자 12개 이하.
+  - 저장본 5가지를 확인한다: 없음 / 기본만 / 고친 기본 / `custom-`만 / 옛 v3.
+  - 기록의 level 31~50, mission id, words를 확인한다.
+  - 대시보드에서 5학년 전체 단계 50을 확인한다.
+
+#### 5단계 — 그림 (묶음마다 따로 배포)
+- **지침**: `instructions/22-build-grade56-images.md`, `instructions/23-review-grade56-images.md`. 묶음마다 같은 지침을 다시 쓴다.
+- **바뀌는 파일**: `memory/images/*.png`(묶음 20장 또는 10장), `listen/images.js`, `memory/images/그림_넣는_방법.txt`.
+- **완료 기준**
+  - 사용자가 확인한 그림만 들어간다.
+  - 그 학기에서 듣고 쓰기 그림 뭉치와 스피드 퀴즈 그림 문제가 나온다.
+- **Review**
+  - 이름·크기·용량·흰 바탕을 확인한다.
+  - 글자가 없는지 본다(눈으로).
+  - `images.js`와 파일 목록이 같은지 본다.
+  - 카드 뒤집기에서 이모지 대신 그림이 나오는지 본다.
+
+#### 6단계 (선택·나중) — 데모에 5·6학년 반
+- `js/services/sheet/demo.js`에 5·6학년 반과 5·6학년 학기 기록을 더한다. 17.9 #9에서 "예"일 때만 한다.
+
+### 17.9 사용자가 정할 것
+1. **학기 고르기 화면**: A(8개 한 화면) / **B(학년 묶음 단추, 추천)** / C(내 학년만).
+   - 이유: 지금 화면을 거의 그대로 두면서 5·6학년이 자기 단어를 바로 찾고, 복습도 단추 한 번으로 된다.
+2. **학기 목록을 공통 단어 한 겹 `js/lib/words.js`로 모으기**: spec-teacher-words 10장 약속을 따르고 학년 묶음 함수를 덧붙인다. **추천: 예.**
+   - 이유: 4곳을 각각 고치면 선생님 단어 작업과 같은 곳을 두 번 고치게 된다.
+   - 새 파일이 하나 생긴다.
+3. **처음 열리는 학기를 로그인 학년과 달로 추천하기(3·4학년에게도 적용)**: **추천: 예.**
+   - 이유: 같은 컴퓨터를 쓰는 다른 학생의 학기나 늘 '3-1'이 열리는 지금보다 맞다.
+   - 대안: 지금처럼 마지막 학기, 없으면 '3-1'.
+4. **5·6학년 학기 색**
+   - 5-1 복숭아, 5-2 하늘(새), 6-1 라벤더, 6-2 라임(새), 모두 남색 글자.
+   - 기존 흰 글자 대비 문제(4-1 듣고 쓰기, 4-2 카드 뒤집기)도 함께 고친다. DESIGN.md 색 표도 고친다.
+   - **추천: 예.** 대안: 기존 4색을 5·6학년에도 다시 쓴다. 새 색은 없지만 묶음이 바뀐 것을 알아보기 어렵다.
+5. **보석 게임**: J1(그대로) / **J2(기본 31~50단계 추가, 추천)** / J3(학기별 자동 코스).
+   - 이유: J2는 단어마다 보드 한계를 미리 확인할 수 있다.
+   - J3는 선생님 단어 작업의 "추가 단어로 코스 만들기"와 겹친다.
+6. **확정 단어표 조금 손보기(승인한 표를 바꾸는 일이라 따로 묻습니다)**: **추천: 예.**
+   - 이모지 4개
+     - rainy ☔ → 🌦️ (umbrella ☂️와 구별)
+     - snowy ☃️ → 🌨️ (winter ⛄와 구별)
+     - road 🛤️(기찻길) → 🛣️
+     - street 🛣️ → 🚦
+   - 뜻 2개: tooth '이' → '이(치아)', eye '눈' → '눈(신체)'. snow '눈'과 겹치지 않게 하려는 것이다.
+7. **그림**
+   - 사용자가 Canva 또는 ChatGPT로 기존 화풍을 따라 만든다. 200×200 PNG, 글자 없음.
+   - 순서는 2학기 묶음(5-2·6-2) 먼저, 다음에 1학기 묶음이다.
+   - 비교 형용사 10장은 선생님이 확인한 뒤 넣는다. **추천: 이대로.**
+   - 어떤 도구를 쓸지와 학기 묶음마다 확인해 줄 사람을 정해 주세요.
+8. **그림보다 단어를 먼저 배포**: **추천: 예.** 그림이 없어도 세 게임이 오류 없이 동작한다.
+9. **데모(체험) 데이터에 5·6학년 반 더하기**: **추천: 지금은 아니오.** 대시보드 동작은 실제 기록으로 확인되고, 데모는 화면 소개용이다.
+- **백엔드**: 물을 것이 없다. 서버·시트 구조·기록 규칙이 바뀌지 않는다.
+
+### 17.10 확인하지 못한 것 (추측)
+- **실행·서버**
+  - 앱을 띄워 보지 않았다. 줄 번호는 `de02546` 기준이다.
+  - 배포된 기록 서버가 저장소의 `server/aistudio/server.js`와 같은지 모른다.
+- **교과서와의 관계**: 학기 배치(5-1 직업 … 6-2 비교)가 교과서 단원 순서와 맞는지 모른다. 제안서가 정한 묶음이다.
+- **이모지 표시**
+  - 오래된 Windows 10에서 직업 이모지(👩‍⚕️ 🧑‍🌾 🧑‍✈️ 👩‍🎤 🧑‍🎨 🧑‍🔬, 여러 글자를 이은 것)가 둘로 쪼개져 보일 수 있다.
+  - 🪨 🪶(Emoji 13)는 아예 안 보일 수 있다.
+  - 기존 🪟도 같은 경우다. Review가 학교 PC에서 확인한다.
+- **화면에서 확인할 것**
+  - 브라우저 영어 음성이 present 등을 자연스럽게 읽는지.
+  - 360px에서 restaurant·scientist 글자가 읽히는 크기인지.
+  - 보석 보드가 ZOO·EXERCISE·두 단어 단계에서 100번 시도 안에 만들어지는지.
+- **색**
+  - 새 색 4개가 서로·기존 색과 잘 구별되는지, 색약 학생에게 어떻게 보이는지.
+  - 대비 값은 공식으로만 계산했다.
+- **그림**: Canva·ChatGPT로 기존 화풍을 그대로 재현할 수 있는지.
+- **보석 저장본**: 보석 게임 저장 단계 목록이 남아 있는 학교 기기가 얼마나 되는지.
+- **부록 A**: 초안 함정 단어 중 기본 어휘 799개 밖 단어가 얼마나 되는지. Build가 대조한다.
+- **CSV**: 엑셀에서 '5-1'이 날짜로 보이는지(기존 '3-1'과 같은 문제).
+- **다른 계획**: spec-teacher-words.md가 아직 승인 전이다. 그 계획이 바뀌면 17.2·17.7을 맞춰 고친다.
+
+### 부록 A. `listen/similar.js` 새 항목 초안 (Build가 799개 목록·동음이의어·과거형 규칙으로 다시 확인)
+- **5-1**
+  - doctor: actor, color, doll / nurse: horse, purse, nice / farmer: farm, father, hammer
+  - pilot: pillow, plot, pink / singer: sing, finger, single / dancer: dance, danger, dinner
+  - artist: art, arm, aunt / police: polite, place, pencil / scientist: science, scissors, artist
+  - violin: video, visit, violet / math: bath, mat, path / science: silence, scene, scissors
+  - music: magic, museum, mushroom / art: arm, ant, part / lunch: bunch, punch, lucky
+  - homework: homeroom, hometown, network / piano: panda, potato, plane / guitar: sugar, guide, garden
+  - baseball: basketball, football, snowball / tennis: tent, ten, tunnel
+- **5-2**
+  - hospital: hotel, house, festival / library: lady, lily, lovely / restaurant: restroom, rest, return
+  - bank: band, tank, back / church: chicken, cheese, search / city: kitty, silly, sixty
+  - store: story, stone, score / town: down, tower, toy / zoo: too, zero, shoe
+  - market: basket, marker, carpet / left: lift, life, lamp / right: night, bright, fight
+  - road: load, toad, rock / street: sweet, sheet, strong / bridge: fridge, bride, bread
+  - map: mop, cap, nap / subway: highway, railway, someday / taxi: task, text, tiny
+  - airplane: air, airport, apple / walk: wake, talk, wall
+- **6-1**
+  - sunny: funny, bunny, sun / rainy: rain, tiny, ready / snowy: snow, show, slowly
+  - cloudy: cloud, clown, cloth / windy: wind, winner, sandy / hot: hat, hit, pot
+  - cold: gold, hold, cool / spring: string, strong, spray / summer: hammer, super, sugar
+  - fall: ball, wall, fail / winter: window, winner, writer / umbrella: under, uncle, usual
+  - sick: sock, kick, stick / head: heat, hand, bed / nose: rose, note, noise
+  - tooth: truth, touch, toast / ear: year, car, eat / eye: bye, key, egg
+  - exercise: exit, excite, exam / water: later, waiter, writer
+- **6-2**
+  - trip: trap, drip, tip / beach: peach, teach, bench / mountain: fountain, monster, mouth
+  - sea: tea, seat, sad / camping: camp, jumping, clapping / ticket: pocket, rocket, tickle
+  - movie: move, money, mommy / festival: feast, fresh, hospital / camera: camel, cream, corner
+  - present: pleasant, parent, print / big: bag, pig, dig / small: smell, smile, mall
+  - tall: tail, tell, ball / long: song, lung, along / fast: last, past, fist
+  - slow: blow, low, snow / heavy: happy, heater, navy / light: night, fight, lift
+  - old: gold, hold, owl / young: yellow, yummy, yarn
+- **일부러 넣지 않은 동음이의어**: right–write, road–rode, sea–see, nose–knows, eye–I, beach–beech, tail(tall 함정)은 tale과 짝이 아님.
+
+### 부록 B. 그림 장면 메모 (글자·숫자 없이)
+- **5-1**
+  - 직업: 직업마다 도구가 보이는 아이 한 명이다.
+    - doctor는 청진기, nurse는 간호사 모자·주사기 없이 반창고, farmer는 밀짚모자·당근 밭, pilot은 조종사 모자·비행기.
+  - music = 음표만. art = 이젤 위 액자 그림만(사람 없음). science = 현미경·플라스크만. scientist = 보안경 쓴 아이와 플라스크.
+  - lunch = 식판. homework = 공책과 연필, 책상.
+  - baseball = 야구공·방망이(⚽와 구별). tennis = 라켓·공.
+- **5-2**
+  - hospital = 빨간 십자 건물. bank = 동전·지폐가 보이는 건물(글씨 없음). church = 첨탑 건물. store = 차양이 있는 작은 가게. market = 과일 노점 여러 칸.
+  - road = 차가 다니는 넓은 찻길. street = 가로등·가게가 있는 동네 길.
+  - left·right = 화살표 표지판 하나씩(글자 없음). map = 접힌 지도.
+  - taxi = 지붕 등이 있는 노란 차(글자 없음). subway = 지하철 입구와 열차. walk = 걷는 아이 옆모습.
+- **6-1**
+  - rainy = 우산 없이 비 오는 거리. snowy = 눈사람 없이 눈 내리는 풍경. cloudy = 해를 가린 회색 구름. windy = 바람에 날리는 나뭇잎·머리카락.
+  - hot = 땀 흘리는 아이와 해. cold = 눈 없이 떨고 있는 아이.
+  - spring = 새싹과 꽃. summer = 수박. fall = 떨어지는 단풍잎. winter = 눈 덮인 나무.
+  - sick = 체온계를 문 아이가 침대에 누움.
+  - head·nose·tooth·ear·eye = 그 부위를 크게 강조(나머지는 흐리게).
+  - exercise = 줄넘기 아이. water = 물컵.
+- **6-2**
+  - trip = 여행 가방. beach = 모래·파라솔. mountain = 산봉우리. sea = 파도.
+  - 비교 형용사는 3차, 선생님 확인 뒤에 넣는다.
+    - big·small = 큰 공 하나 / 작은 공 하나. 둘 다 그리지 말고 답 하나만 크게, 비교 대상은 흐리게.
+    - tall = 키 큰 기린. long = 긴 뱀. fast = 달리는 치타(속도선). slow = 달팽이.
+    - heavy = 저울이 기운 바위. light = 떠 있는 깃털. old = 할아버지. young = 아기.
+
+### 부록 C. 보석 게임 31~50단계 초안
+
+| 단계 | id | 단어 | 학기 | 등급(기존 같은 등급 설정을 따름) |
+|---|---|---|---|---|
+| 31 | g56-easy-1 | ART | 5-1 | 초급: 6×6, 60초 |
+| 32 | g56-easy-2 | ZOO | 5-2 | 초급 |
+| 33 | g56-easy-3 | EAR | 6-1 | 초급 |
+| 34 | g56-easy-4 | SEA | 6-2 | 초급 |
+| 35 | g56-med-1 | MATH | 5-1 | 중급: 7×7, 90초 |
+| 36 | g56-med-2 | TAXI | 5-2 | 중급 |
+| 37 | g56-med-3 | NOSE | 6-1 | 중급 |
+| 38 | g56-med-4 | TRIP | 6-2 | 중급 |
+| 39 | g56-hard-1 | PIANO | 5-1 | 고급: 8×8, 120초 |
+| 40 | g56-hard-2 | BEACH | 6-2 | 고급 |
+| 41 | g56-hard-3 | HOT + COLD | 6-1 | 고급, 두 단어 |
+| 42 | g56-hard-4 | BIG + SMALL | 6-2 | 고급, 두 단어 |
+| 43 | g56-exp-1 | DOCTOR | 5-1 | 전문가: 방해 글자 1~2개, 110~120초 |
+| 44 | g56-exp-2 | GUITAR | 5-1 | 전문가 |
+| 45 | g56-exp-3 | BRIDGE | 5-2 | 전문가 |
+| 46 | g56-exp-4 | LEFT + RIGHT | 5-2 | 전문가, 두 단어 |
+| 47 | g56-mst-1 | LIBRARY | 5-2 | 마스터: 방해 글자 2개, 와일드카드 최대 1, 100초 |
+| 48 | g56-mst-2 | EXERCISE | 6-1 | 마스터 |
+| 49 | g56-mst-3 | UMBRELLA | 6-1 | 마스터 |
+| 50 | g56-mst-4 | MOUNTAIN | 6-2 | 마스터 |
+
+- **학기별 수**: 5단계씩이다.
+  - 5-1: ART, MATH, PIANO, DOCTOR, GUITAR
+  - 5-2: ZOO, TAXI, BRIDGE, LEFT+RIGHT, LIBRARY
+  - 6-1: EAR, NOSE, HOT+COLD, EXERCISE, UMBRELLA
+  - 6-2: SEA, TRIP, BEACH, BIG+SMALL, MOUNTAIN
+- **이름 형식**: `Level 31: ART (미술)`이고, 뜻은 `meaning(en)`(예: '미술 🖼️')이다.
+- **서로 다른 글자 수(방해 글자 제외)**: 가장 많은 것은 LEFT+RIGHT로 8개다. 방해 글자 2개를 더해도 12개 이하다.
+
+### 부록 D. 한 문제에 함께 내지 않는 짝 초안 (`WORD_CONFUSABLE`, 기존 4짝에 더함)
+- **5-1**: doctor–nurse, science–scientist, art–artist(앞부분 규칙으로도 걸러짐), music–singer
+- **5-2**: road–street, store–market, city–town
+- **6-1**
+  - rainy–umbrella, cloudy–rainy, snowy–winter, snowy–cold, winter–cold
+  - sunny–hot, sunny–summer, hot–summer, sick–cold, eye–snowy
+- **6-2**
+  - beach–sea, trip–camping, camping–mountain, movie–ticket, movie–camera
+  - big–tall, big–long, tall–long, big–heavy, small–light

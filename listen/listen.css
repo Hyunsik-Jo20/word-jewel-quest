@@ -71,10 +71,7 @@ h1,h2,h3,p{margin:0}
 .sem__check{position:absolute;top:-10px;right:-8px;width:34px;height:34px;border-radius:50%;background:var(--green);color:#fff;display:none;place-items:center;box-shadow:0 3px 0 rgba(31,37,71,.2)}
 .sem__check .i{width:20px;height:20px;stroke-width:3.5}
 .sem[aria-pressed="true"] .sem__check{display:grid}
-.t-yellow{--bg:var(--yellow);--fg:var(--ink)}
-.t-cobalt{--bg:var(--cobalt);--fg:#fff}
-.t-red{--bg:var(--red);--fg:#fff}
-.t-night{--bg:var(--night);--fg:var(--ink)}
+/* 학기 색 class(.t-yellow …)와 학년 묶음 단추(.bandtabs)는 ../css/clay-theme.css 한 곳에 있다 */
 
 /* 단계 버튼 */
 .levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
