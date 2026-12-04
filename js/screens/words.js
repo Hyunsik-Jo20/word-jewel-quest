@@ -1,27 +1,38 @@
 // 단어 목록 — #/words (교사만)
 // - 2022 개정 교육과정 초등 권장 단어 799개(data/basic-words-2022.js, 학년 구분 없음)를 원문 순서대로 모두 보여 주고,
-//   게임 단어와 맞춰 배정 학기·뜻·그림 있음/없음을 붙인다.
+//   게임 단어와 맞춰 게임 학기·뜻·그림 있음/없음을 붙인다.
+// - 학기 배정(계획): 799개 모두에 data/word-plan-2022.js의 추정 학기·뜻을 기본값으로 붙이고, 원본 서버(WORD_REQUEST_URL)의
+//   GET /api/word-plan(원본 관리자가 고친 값, 3초 제한, 실패하면 기본값만)을 덮어 합친다. 뜻은 게임 뜻 > 고친 뜻 > 기본 뜻.
+//   학년(3·4학년 / 5·6학년)·학기(3-1…6-2 칩)를 고르면 그 학기에 배정된 단어(게임 학기 + 계획 학기)만 보인다.
+//   학년군별 "권장 300 / 배정 n"을 보여 준다(2022 개정: 3~4·5~6학년군 각 300단어 이내 권장, 넘으면 주의 색).
+// - 원본 관리자(받은 요청 보기와 같은 조건)는 학기 태그를 눌러 계획 학기·뜻을 고친다(원본 서버 시트 '배정' 탭). 편집 칸은 하나를 다시 쓴다.
 // - 게임 단어: window.FunEngWords(공통 단어 한 겹)가 있으면 sets()/list(key)/hasImage(en)을, 없으면 이 화면에서만
 //   memory/words.js·listen/images.js를 불러와 window.WORDS·window.LISTEN_IMAGES로 계산한다.
-// - 미배정 단어를 고르거나 목록에 없는 단어를 직접 적어 원본 관리자에게 요청한다(단어만. 그림은 원본 관리자가 만든다).
+// - 게임에 없는 단어를 고르거나 목록에 없는 단어를 직접 적어 원본 관리자에게 요청한다(단어만. 그림은 원본 관리자가 만든다).
 //   보내는 곳은 config.js의 WORD_REQUEST_URL(js/services/sheet/words.js). 비어 있으면 요청 막대를 숨긴다.
 // - 이 사이트의 기록 서버가 요청 서버와 같으면(원본 사이트) 위쪽에 "받은 요청 보기"를 둔다.
 // - 화면에 넣는 글자는 모두 html`` 태그 함수로 이스케이프한다. 799줄은 표 하나로 한 번에 그리고, 거르기는 줄의 hidden만 바꾼다.
 import { html } from '../lib/html.js';
 import { icon, logo, backButton } from '../ui/parts.js';
 import { words as reqApi } from '../services/index.js';
-import { WORD_RE, MAX_WORDS, NOTE_MAX, cleanWord, isBannedWord, hasBadChars } from '../services/sheet/words.js';
+import {
+  WORD_RE, MAX_WORDS, NOTE_MAX, PLAN_SET_RE, PLAN_KO_MAX, cleanWord, isBannedWord, hasBadChars,
+} from '../services/sheet/words.js';
 
 const SET_RE = /^[1-6]-[12]$/;
+const SEMS = ['3-1', '3-2', '4-1', '4-2', '5-1', '5-2', '6-1', '6-2'];
+const BAND_MAX = 300; // 2022 개정 교육과정: 3~4학년군·5~6학년군 각 300단어 이내 권장
+const BANDS = [{ id: '34', label: '3·4학년' }, { id: '56', label: '5·6학년' }];
 const TAB_KEY = 'funeng.words.tab';
+const SEM_KEY = 'funeng.words.sem';
 const LAYER_WAIT_MS = 3000;
 const SEARCH_DELAY_MS = 150;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const TABS = [
   { id: 'all', label: '전체' },
-  { id: 'b34', label: '3·4학년 배정' },
-  { id: 'b56', label: '5·6학년 배정' },
-  { id: 'none', label: '미배정' },
+  { id: 'b34', label: '3·4학년', band: '34' },
+  { id: 'b56', label: '5·6학년', band: '56' },
+  { id: 'none', label: '게임에 없음' },
 ];
 const DONE_TEXT = '요청을 보냈어요. 원본 관리자가 모아서 그림과 함께 넣어요(반영되면 원본 사이트에 나타나요).';
 
@@ -50,6 +61,21 @@ async function loadBasic() {
   const list = window.BASIC_WORDS_2022;
   if (!Array.isArray(list)) return null;
   return list.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && x[0].trim());
+}
+
+// 학기 배정 기본값 (data/word-plan-2022.js) → { ok, plan: { 단어: [학기, 뜻] } }
+async function loadPlanFile() {
+  const isPlan = (p) => Boolean(p) && typeof p === 'object' && !Array.isArray(p);
+  if (!isPlan(window.WORD_PLAN_2022)) await loadScript('data/word-plan-2022.js');
+  const plan = window.WORD_PLAN_2022;
+  return isPlan(plan) ? { ok: true, plan } : { ok: false, plan: {} };
+}
+
+// 기본값 파일에서 한 단어 → [학기, 뜻] | null
+function planDefault(file, word) {
+  const v = Object.prototype.hasOwnProperty.call(file, word) ? file[word] : null;
+  if (!Array.isArray(v) || !PLAN_SET_RE.test(String(v[0]))) return null;
+  return [String(v[0]), typeof v[1] === 'string' ? v[1].trim() : ''];
 }
 
 // 게임 단어 → { words:[{ en, ko, set }], hasImage(en) }
@@ -163,6 +189,24 @@ export function joinWords(basic, game) {
   };
 }
 
+// 줄에 학기 배정(계획)을 붙인다. def: 기본값 [학기, 뜻] | null, fix: 원본 관리자가 고친 값 [학기, 뜻('' = 기본 뜻)] | null
+// sems: 이 줄이 보이는 학기 = 게임 학기 + 계획 학기. 학년 탭·학기 칩·학년군 "배정 n"은 모두 이것으로 센다.
+export function setPlan(r, def, fix) {
+  r.def = def || null;
+  r.planDef = def ? def[0] : '';
+  r.koDef = def ? def[1] : '';
+  r.fixed = Boolean(fix);
+  r.fixSet = fix ? fix[0] : '';
+  r.fixKo = fix ? fix[1] : '';
+  r.plan = r.fixSet || r.planDef;
+  r.koPlan = r.fixKo || r.koDef;
+  r.sems = [...new Set([...r.sets, ...(r.plan ? [r.plan] : [])])].sort();
+  r.b34 = r.sems.some((s) => bandOf(s) === '34');
+  r.b56 = r.sems.some((s) => bandOf(s) === '56');
+  r.text = `${r.head} ${r.rel} ${r.forms.join(' ')} ${r.ko} ${r.koPlan}`.toLowerCase();
+  return r;
+}
+
 function readTab() {
   try {
     const t = window.sessionStorage.getItem(TAB_KEY);
@@ -172,31 +216,63 @@ function readTab() {
 function saveTab(id) {
   try { window.sessionStorage.setItem(TAB_KEY, id); } catch { /* 기억하지 않음 */ }
 }
+function readSem() {
+  try {
+    const v = window.sessionStorage.getItem(SEM_KEY);
+    return SEMS.includes(v) ? v : '';
+  } catch { return ''; }
+}
+function saveSem(v) {
+  try { window.sessionStorage.setItem(SEM_KEY, v); } catch { /* 기억하지 않음 */ }
+}
 
 export const title = () => '단어 목록';
 
 export async function load() {
-  const [basic, game] = await Promise.all([loadBasic(), loadGame()]);
+  const [basic, game, file, remote] = await Promise.all([
+    loadBasic(),
+    loadGame(),
+    loadPlanFile(),
+    reqApi.loadPlan().catch(() => ({ ok: false, error: 'NETWORK' })),
+  ]);
   if (!basic || !basic.length) return { ok: false };
+  const joined = joinWords(basic, game);
+  const fixes = remote && remote.ok ? remote.plan : new Map();
+  joined.rows.forEach((r) => setPlan(r, planDefault(file.plan, r.word), fixes.get(r.word) || null));
+  const tab = readTab();
+  let sem = readSem();
+  if (sem && ((tab === 'b34' && bandOf(sem) !== '34') || (tab === 'b56' && bandOf(sem) !== '56'))) sem = '';
   return {
     ok: true,
-    ...joinWords(basic, game),
+    ...joined,
     gameCount: game.words.length,
-    tab: readTab(),
+    tab,
+    sem,
+    planFile: file.ok,
+    remote: { ok: Boolean(remote && remote.ok), error: remote && !remote.ok ? String(remote.error || '') : '' },
     requestOn: Boolean(reqApi.requestUrl()),
     canSee: reqApi.canSeeRequests(),
+    canEdit: reqApi.canEditPlan(),
     requested: reqApi.readRequested(),
   };
 }
 
 // ---- 조각 ----
 
-const setTags = (sets) => (sets.length
-  ? sets.map((s) => html`<span class="wset wset--${bandOf(s) || 'x'}">${s}</span>`)
-  : html`<span class="wset wset--none">미배정</span>`);
+// 학기 칸: 게임 학기(진한 태그) + 게임과 다른 계획 학기(연한 점선 + "계획") + 고친 값이면 "고침".
+// 원본 관리자에게는 칸 전체가 고치기 단추가 된다.
+function setCell(r, canEdit) {
+  const tags = html`${r.sets.map((s) => html`<span class="wset wset--${bandOf(s) || 'x'}">${s}</span>`)}${r.plan && !r.sets.includes(r.plan) ? html`<span class="wset wset--plan wset--p${bandOf(r.plan)}">${r.plan} <small>계획</small></span>` : ''}${!r.sets.length && !r.plan ? html`<span class="wset wset--none">미정</span>` : ''}${r.fixed ? html`<small class="wfix">고침</small>` : ''}`;
+  if (!canEdit) return tags;
+  return html`<button type="button" class="wset-btn" data-edit="${r.i}" aria-haspopup="dialog"><span class="sr-only">${r.head} 학기 배정 고치기. 지금: </span>${tags}<span class="wset-btn__pen" aria-hidden="true">✎</span></button>`;
+}
+
+// 뜻 칸: 게임 뜻 > 고친 뜻 > 기본 뜻
+const koCell = (r) => html`${r.forms.length ? html`<small class="wt-form">게임: <span lang="en">${r.forms.join(', ')}</span></small> ` : ''}${r.ko || r.koPlan}`;
 
 const imageTag = (has) => (has ? html`<span class="wimg wimg--yes">그림 있음</span>` : html`<span class="wimg">그림 없음</span>`);
 
+// 요청 칸: 게임에 없는 단어에만 고르기 칸
 function pickCell(r, requestOn, requested) {
   if (!requestOn || r.sets.length) return '';
   if (requested.has(r.word)) return html`<span class="wtag wtag--done">요청함</span>`;
@@ -204,7 +280,7 @@ function pickCell(r, requestOn, requested) {
 }
 
 function tableRow(r, d) {
-  return html`<tr data-i="${r.i}"><td class="wt-n">${r.n}</td><td class="wt-en"><span lang="en" class="wt-head">${r.head}</span>${r.rel ? html`<small lang="en" class="wt-rel">(${r.rel})</small>` : ''}</td><td class="wt-set">${setTags(r.sets)}</td><td class="wt-ko">${r.forms.length ? html`<small class="wt-form">게임: <span lang="en">${r.forms.join(', ')}</span></small> ` : ''}${r.ko}</td><td class="wt-img">${imageTag(r.hasImage)}</td>${d.requestOn ? html`<td class="wt-pick">${pickCell(r, true, d.requested)}</td>` : ''}</tr>`;
+  return html`<tr data-i="${r.i}"><td class="wt-n">${r.n}</td><td class="wt-en"><span lang="en" class="wt-head">${r.head}</span>${r.rel ? html`<small lang="en" class="wt-rel">(${r.rel})</small>` : ''}</td><td class="wt-set">${setCell(r, d.canEdit)}</td><td class="wt-ko">${koCell(r)}</td><td class="wt-img">${imageTag(r.hasImage)}</td>${d.requestOn ? html`<td class="wt-pick">${pickCell(r, true, d.requested)}</td>` : ''}</tr>`;
 }
 
 function outsideItem(w, idx) {
@@ -217,6 +293,49 @@ function adminBox() {
       <summary>${icon('i-check')}<span>받은 요청 보기 <small>(원본 관리자)</small></span></summary>
       <div class="wadmin__body" id="w-admin-body"><p class="wempty">펼치면 받은 요청을 불러와요.</p></div>
     </details>`;
+}
+
+// 학년군별 "권장 300 / 배정 n" (n은 mount에서 센다)
+function bandBox() {
+  return html`<ul class="wband" aria-label="학년군별 배정 단어 수">${BANDS.map((b) => html`<li class="wband__item" data-band="${b.id}"><span class="wband__name">${b.label}</span><span class="wband__nums">권장 <b>${BAND_MAX}</b> / 배정 <b class="wband__n" id="w-band-${b.id}">0</b></span><small class="wband__over" id="w-band-${b.id}-over"></small></li>`)}</ul>`;
+}
+
+// 배정 파일·원본 서버 상태 안내
+function planNote(d) {
+  if (!d.planFile) {
+    return html`<p class="wnote wnote--warn" data-state="plan-file">${icon('i-alert')}<span>학기 배정 파일(data/word-plan-2022.js)을 불러오지 못해 게임 학기만 보여요. 새로고침해 주세요.</span></p>`;
+  }
+  if (!d.remote.ok && d.remote.error !== 'DISABLED') {
+    const old = d.remote.error === 'NOT_FOUND';
+    return html`<p class="wnote" data-state="plan-remote">${icon('i-alert')}<span>원본 서버에서 고친 학기 배정을 불러오지 못해 기본 배정으로 보여요.${old && d.canEdit ? ' 원본 서버를 새 server.js로 다시 배포하면 고칠 수 있어요.' : ''}</span></p>`;
+  }
+  return '';
+}
+
+// 원본 관리자: 학기 배정 고치기 칸 (하나를 다시 쓴다)
+function editDialog() {
+  return html`
+    <dialog class="wedit" id="w-edit" aria-labelledby="w-edit-h">
+      <form class="wedit__form" id="w-edit-form" novalidate>
+        <h2 class="wedit__h" id="w-edit-h"><span lang="en" id="w-edit-word"></span> 학기 배정 고치기</h2>
+        <p class="wedit__info" id="w-edit-info"></p>
+        <p class="wedit__game" id="w-edit-game" hidden></p>
+        <fieldset class="wedit__sems">
+          <legend>계획 학기</legend>
+          <div class="wedit__grid">${SEMS.map((s) => html`<label class="wedit__sem wedit__sem--${bandOf(s)}"><input type="radio" name="w-edit-sem" value="${s}"><span>${s}</span></label>`)}</div>
+        </fieldset>
+        <div class="field wedit__field">
+          <label for="w-edit-ko">뜻 <small id="w-edit-ko-hint"></small></label>
+          <input class="input" id="w-edit-ko" maxlength="${PLAN_KO_MAX}" autocomplete="off">
+        </div>
+        <p class="wedit__msg" id="w-edit-msg" role="status" aria-live="polite"></p>
+        <div class="wedit__btns">
+          <button type="submit" class="btn btn--sm btn--cobalt" id="w-edit-save"><span class="spin" aria-hidden="true"></span>${icon('i-check')}<span class="btn__text">저장</span></button>
+          <button type="button" class="btn btn--sm" id="w-edit-reset">${icon('i-refresh')}<span>기본값으로</span></button>
+          <button type="button" class="btn btn--sm" id="w-edit-close">${icon('i-x')}<span>닫기</span></button>
+        </div>
+      </form>
+    </dialog>`;
 }
 
 function requestBar() {
@@ -267,20 +386,25 @@ export function view(d) {
   <main class="words${d.requestOn ? ' words--req' : ''}" id="main" tabindex="-1">
     <div class="words__head">
       <h1 class="h-lg" tabindex="-1">단어 목록 <span class="words__sub">· 교육과정 권장 단어 ${s.total}개</span></h1>
-      <p class="words__lead">2022 개정 영어과 교육과정이 초등학교에서 쓰기를 권장하는 기본 어휘예요. 교육과정은 학년을 나누지 않아서 알파벳순으로 모두 보여 줘요. 게임에 아직 없는 단어(미배정)는 골라서 원본 관리자에게 요청할 수 있어요.</p>
+      <p class="words__lead">2022 개정 영어과 교육과정이 초등학교에서 쓰기를 권장하는 기본 어휘예요. 교육과정은 학년을 나누지 않아서, 게임에 들어간 학기(진한 태그)와 계획 학기(점선 태그, 추정 배정)를 함께 보여 줘요. 학년·학기를 고르면 그 학기에 배정된 단어만 보여요. 게임에 아직 없는 단어는 골라서 원본 관리자에게 요청할 수 있어요.</p>
     </div>
 
     ${d.canSee ? adminBox() : ''}
 
     <ul class="wsum" aria-label="요약">
       <li><span>전체</span><b>${s.total}</b></li>
-      <li><span>배정</span><b>${s.assigned}</b></li>
+      <li><span>게임 배정</span><b>${s.assigned}</b></li>
       <li><span>그림 있음</span><b>${s.image}</b></li>
-      <li><span>미배정</span><b>${s.unassigned}</b></li>
+      <li><span>게임에 없음</span><b>${s.unassigned}</b></li>
     </ul>
+    ${bandBox()}
+    <p class="words__hint wband__hint" id="w-band-hint">학기 배정은 계획(추정)이에요. 교육과정은 학년별 단어를 정하지 않고 학년군마다 ${BAND_MAX}단어 이내를 권장해요. sun(4-1)·sunny(6-1)처럼 한 단어가 두 학년군 게임에 나오면 양쪽에 세요.<span id="w-fix-count"></span></p>
+    ${planNote(d)}
+    ${d.canEdit ? html`<div class="wplanadmin"><button type="button" class="btn btn--sm" id="w-plan-dl"${d.planFile ? '' : html` disabled`}>${icon('i-download')}<span>배정 내려받기</span></button><p>원본 관리자: 학기 태그를 누르면 계획 학기·뜻을 고쳐요(원본 서버 시트 <b>배정</b> 탭). 내려받은 파일로 저장소 <code>data/word-plan-2022.js</code>를 바꾸면 기본값이 돼요.</p></div>` : ''}
 
     <div class="wtools">
-      <div class="chips" role="group" aria-label="학년 묶음" id="w-tabs">${TABS.map((t) => html`<button type="button" class="fchip" data-tab="${t.id}" aria-pressed="${t.id === d.tab ? 'true' : 'false'}">${t.label}</button>`)}</div>
+      <div class="wtools__row"><span class="wtools__label" id="w-tabs-l">학년</span><div class="chips" role="group" aria-labelledby="w-tabs-l" id="w-tabs">${TABS.map((t) => html`<button type="button" class="fchip" data-tab="${t.id}" aria-pressed="${t.id === d.tab ? 'true' : 'false'}">${t.label}</button>`)}</div></div>
+      <div class="wtools__row"><span class="wtools__label" id="w-sems-l">학기</span><div class="chips wsems" role="group" aria-labelledby="w-sems-l" id="w-sems"><button type="button" class="fchip wsem" data-sem="" aria-pressed="${d.sem ? 'false' : 'true'}">모든 학기<span class="wsem__n" data-n="all"></span></button>${SEMS.map((x) => html`<button type="button" class="fchip wsem wsem--${bandOf(x)}" data-sem="${x}" aria-pressed="${x === d.sem ? 'true' : 'false'}">${x}<span class="wsem__n" data-n="${x}"></span></button>`)}</div></div>
       <div class="wsearch">
         <label class="sr-only" for="w-q">영어나 뜻으로 찾기</label>
         <input class="input" type="search" id="w-q" placeholder="영어나 뜻으로 찾기" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -291,8 +415,8 @@ export function view(d) {
 
     <p class="wcount" id="w-count" aria-live="polite"></p>
     <table class="wtable${d.requestOn ? ' wtable--pick' : ''}">
-      <caption class="sr-only">교육과정 권장 단어 ${s.total}개와 게임 배정</caption>
-      <thead><tr><th class="wt-n" scope="col">번호</th><th class="wt-en" scope="col">영어</th><th class="wt-set" scope="col">배정 학기</th><th class="wt-ko" scope="col">뜻</th><th class="wt-img" scope="col">그림</th>${d.requestOn ? html`<th class="wt-pick" scope="col">요청</th>` : ''}</tr></thead>
+      <caption class="sr-only">교육과정 권장 단어 ${s.total}개와 학기 배정(게임 학기, 계획 학기)</caption>
+      <thead><tr><th class="wt-n" scope="col">번호</th><th class="wt-en" scope="col">영어</th><th class="wt-set" scope="col">학기 배정</th><th class="wt-ko" scope="col">뜻</th><th class="wt-img" scope="col">그림</th>${d.requestOn ? html`<th class="wt-pick" scope="col">요청</th>` : ''}</tr></thead>
       <tbody id="w-body">${d.rows.map((r) => tableRow(r, d))}</tbody>
     </table>
     <p class="wempty" id="w-empty" hidden>찾는 단어가 없어요. 목록에 없는 단어는 아래 <b>직접 적기</b>로 요청할 수 있어요.</p>
@@ -305,6 +429,7 @@ export function view(d) {
     </section>
 
     ${d.requestOn ? requestBar() : html`<p class="wnote wreq-off" data-state="off">${icon('i-alert')}<span>요청 기능이 꺼져 있어요.</span></p>`}
+    ${d.canEdit ? editDialog() : ''}
   </main>
 </div>`;
 }
@@ -344,6 +469,29 @@ function sendErrorText(res) {
   }[e] || '요청을 보내지 못했어요. 잠시 뒤에 다시 보내 주세요.';
 }
 
+// 학기 배정 고치기 실패 문구
+function planErrorText(res) {
+  const e = res && res.error;
+  if (e === 'BAD_CODE') return '원본 관리자만 고칠 수 있어요.';
+  if (e === 'TOO_MANY') {
+    return res.scope === 'ip' ? '너무 자주 고쳤어요. 1분 뒤에 다시 해 주세요.' : '교사 코드가 여러 번 틀려 잠시 잠겼어요. 2분 뒤에 다시 해 주세요.';
+  }
+  if (e === 'BAD_VALUE') {
+    if (res.field === 'ko') return `뜻은 ${PLAN_KO_MAX}자까지, < > 없이 적어 주세요.`;
+    if (res.field === 'set') return '학기를 다시 골라 주세요.';
+    return '이 단어는 고칠 수 없어요.';
+  }
+  if (e === 'NOT_FOUND') return '원본 서버가 아직 학기 배정 고치기를 몰라요. 새 server.js로 다시 배포해 주세요.';
+  if (e === 'NETWORK') return '원본 서버에 연결할 수 없어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+  return ADMIN_ERRORS[e] || '저장하지 못했어요. 잠시 뒤에 다시 해 주세요.';
+}
+
+// 지금 배정(기본값 + 고친 값)을 data/word-plan-2022.js 모양 글자로. head: 원래 파일의 머리 주석
+function planFileText(rows, head) {
+  const body = rows.filter((r) => r.plan).map((r) => `  ${JSON.stringify(r.word)}: [${JSON.stringify(r.plan)}, ${JSON.stringify(r.koPlan)}]`).join(',\n');
+  return `${head}window.WORD_PLAN_2022 = {\n${body}\n};\n`;
+}
+
 const shortDate = (iso) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ''));
   return m ? `${Number(m[2])}/${Number(m[3])} ${m[4]}:${m[5]}` : '';
@@ -380,24 +528,63 @@ export function mount(root, d, ctx) {
   const outItems = Array.from(root.querySelectorAll('#w-out [data-o]'));
   const requested = d.requested; // Set (이 기기에서 요청한 단어)
   const picked = new Set();      // 고른 줄 번호(i)
-  const st = { tab: d.tab, q: '' };
+  const st = { tab: d.tab, sem: d.sem, q: '' };
   // 교육과정 철자(소문자) → 줄, 게임에 있는 영어(소문자)
   const byVariant = new Map();
   rows.forEach((r) => r.variants.forEach((v) => { if (!byVariant.has(v)) byVariant.set(v, r); }));
   const inGame = new Set([...rows.filter((r) => r.sets.length).flatMap((r) => [...r.variants, ...r.forms.map((f) => f.toLowerCase())]), ...d.outside.map((w) => w.en.toLowerCase())]);
 
   // ---------- 거르기 ----------
+  // 학년 탭: 3·4 / 5·6은 게임 학기 + 계획 학기(r.sems) 중 하나라도 그 학년군이면, '게임에 없음'은 게임 학기가 없으면.
+  // 학기 칩: r.sems에 그 학기가 있으면.
+  function inTab(r) {
+    if (st.tab === 'b34') return r.b34;
+    if (st.tab === 'b56') return r.b56;
+    if (st.tab === 'none') return r.sets.length === 0;
+    return true;
+  }
   function rowVisible(r) {
-    if (st.tab === 'b34' && !r.b34) return false;
-    if (st.tab === 'b56' && !r.b56) return false;
-    if (st.tab === 'none' && r.sets.length) return false;
+    if (!inTab(r)) return false;
+    if (st.sem && !r.sems.includes(st.sem)) return false;
     return !st.q || r.text.includes(st.q);
   }
   function outVisible(w) {
     if (st.tab === 'none') return false;
     if (st.tab === 'b34' && w.band !== '34') return false;
     if (st.tab === 'b56' && w.band !== '56') return false;
+    if (st.sem && w.set !== st.sem) return false;
     return !st.q || w.text.includes(st.q);
+  }
+
+  // 학년군별 "권장 300 / 배정 n" (n = 게임 학기 + 계획 학기로 그 학년군에 든 표제어 수)
+  function updateBands() {
+    BANDS.forEach((b) => {
+      const n = rows.filter((r) => (b.id === '34' ? r.b34 : r.b56)).length;
+      const over = n - BAND_MAX;
+      $(`#w-band-${b.id}`).textContent = String(n);
+      $(`#w-band-${b.id}-over`).textContent = over > 0 ? `권장보다 ${over}개 많아요` : '';
+      root.querySelector(`.wband__item[data-band="${b.id}"]`).classList.toggle('is-over', over > 0);
+    });
+    const fixedN = rows.filter((r) => r.fixed).length;
+    $('#w-fix-count').textContent = fixedN ? ` 원본 관리자가 고친 배정 ${fixedN}개가 들어 있어요(고침 표시).` : '';
+  }
+
+  // 학기 칩: 지금 학년 탭에 맞는 칩만 보이고, 칩마다 그 탭 안의 단어 수 (찾기와는 따로)
+  function updateSemChips() {
+    const band = (TABS.find((t) => t.id === st.tab) || {}).band || '';
+    const counts = { all: 0 };
+    rows.forEach((r) => {
+      if (!inTab(r)) return;
+      counts.all += 1;
+      r.sems.forEach((x) => { counts[x] = (counts[x] || 0) + 1; });
+    });
+    root.querySelectorAll('#w-sems [data-sem]').forEach((b) => {
+      const x = b.dataset.sem;
+      if (x) b.hidden = Boolean(band) && bandOf(x) !== band;
+      b.setAttribute('aria-pressed', x === st.sem ? 'true' : 'false');
+      const n = b.querySelector('.wsem__n');
+      if (n) n.textContent = ` ${counts[x || 'all'] || 0}`;
+    });
   }
 
   function applyFilter() {
@@ -409,8 +596,9 @@ export function mount(root, d, ctx) {
       if (vis) { shown += 1; letters.add(r.letter); }
     });
     root.querySelectorAll('.waz__b').forEach((b) => { b.disabled = !letters.has(b.dataset.letter); });
+    updateSemChips();
     const tab = TABS.find((t) => t.id === st.tab);
-    $('#w-count').textContent = `${tab ? tab.label : '전체'}${st.q ? ` · "${st.q}" 찾기` : ''} · ${shown}개 보임`;
+    $('#w-count').textContent = `${tab ? tab.label : '전체'}${st.sem ? ` · ${st.sem}` : ''}${st.q ? ` · "${st.q}" 찾기` : ''} · ${shown}개 보임`;
     $('#w-empty').hidden = shown > 0;
     let outShown = 0;
     d.outside.forEach((w, i) => {
@@ -427,7 +615,17 @@ export function mount(root, d, ctx) {
     if (!b) return;
     st.tab = b.dataset.tab;
     saveTab(st.tab);
+    const band = (TABS.find((t) => t.id === st.tab) || {}).band;
+    if (band && st.sem && bandOf(st.sem) !== band) { st.sem = ''; saveSem(''); } // 다른 학년군 학기는 풀기
     root.querySelectorAll('#w-tabs [data-tab]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    applyFilter();
+  });
+
+  on($('#w-sems'), 'click', (event) => {
+    const b = event.target.closest('[data-sem]');
+    if (!b) return;
+    st.sem = b.dataset.sem;
+    saveSem(st.sem);
     applyFilter();
   });
 
@@ -499,7 +697,7 @@ export function mount(root, d, ctx) {
         const notes = Array.isArray(w.notes) ? w.notes.filter((x) => typeof x === 'string') : [];
         return html`<tr>
           <td><span lang="en" class="wadmin__en">${word}</span>${notes.length ? html`<small class="wadmin__note">메모: ${notes.join(' · ')}</small>` : ''}</td>
-          <td>${row ? html`<span class="wtag wtag--ok">권장</span>` : html`<span class="wtag">밖</span>`}</td>
+          <td>${row ? html`<span class="wtag wtag--ok">권장</span>${row.plan ? html` <small class="wadmin__plan">계획 ${row.plan}</small>` : ''}` : html`<span class="wtag">밖</span>`}</td>
           <td>${gameSets || '-'}</td>
           <td class="num">${Number(w.count) || 0}</td>
           <td class="num">${Number(w.sites) || 0}</td>
@@ -512,6 +710,165 @@ export function mount(root, d, ctx) {
     on(admin, 'toggle', () => { if (admin.open && !adminLoaded) loadAdmin(); });
     on(admin, 'click', (event) => { if (event.target.closest('[data-action="admin-reload"]')) loadAdmin(); });
   }
+
+  // ---------- 학기 배정 고치기 (원본 관리자) ----------
+  const dlg = $('#w-edit');
+  if (dlg && typeof dlg.showModal === 'function') {
+    const editForm = $('#w-edit-form');
+    const koIn = $('#w-edit-ko');
+    const saveBtn = $('#w-edit-save');
+    const resetBtn = $('#w-edit-reset');
+    const closeBtn = $('#w-edit-close');
+    const editMsg = $('#w-edit-msg');
+    const radios = Array.from(root.querySelectorAll('input[name="w-edit-sem"]'));
+    let editI = -1;
+    let editBusy = false;
+
+    const setEditMsg = (text, kind) => {
+      editMsg.textContent = text || '';
+      editMsg.className = `wedit__msg${kind ? ` is-${kind}` : ''}`;
+    };
+    const setBusy = (on) => {
+      editBusy = on;
+      saveBtn.setAttribute('aria-busy', on ? 'true' : 'false');
+      [saveBtn, closeBtn, ...radios].forEach((x) => { x.disabled = on; });
+      resetBtn.disabled = on || !(editI >= 0 && rows[editI].fixed);
+      koIn.readOnly = on;
+    };
+
+    function openEdit(i) {
+      const r = rows[i];
+      if (!r) return;
+      editI = i;
+      $('#w-edit-word').textContent = r.head;
+      $('#w-edit-info').textContent = `기본 배정: ${r.planDef || '없음'}${r.koDef ? ` · ${r.koDef}` : ''}${r.fixed ? ` → 고친 값: ${r.fixSet}${r.fixKo ? ` · ${r.fixKo}` : ''}` : ''}`;
+      const game = $('#w-edit-game');
+      game.hidden = !r.sets.length;
+      game.textContent = r.sets.length
+        ? `게임에는 ${r.sets.join(', ')} 학기에 있어요${r.forms.length ? `(${r.forms.join(', ')})` : ''}. 게임 학기는 memory/words.js를 고쳐야 바뀌어요. 여기서는 계획 학기·뜻만 고쳐요.`
+        : '';
+      radios.forEach((x) => { x.checked = x.value === r.plan; });
+      koIn.value = r.fixKo;
+      koIn.placeholder = r.koDef || '뜻';
+      koIn.removeAttribute('aria-invalid');
+      $('#w-edit-ko-hint').textContent = r.koDef ? `(비우면 기본 뜻 "${r.koDef}")` : `(${PLAN_KO_MAX}자까지)`;
+      setEditMsg('');
+      setBusy(false);
+      if (!dlg.open) dlg.showModal();
+      (radios.find((x) => x.checked) || radios[0]).focus();
+    }
+
+    function closeEdit() {
+      if (dlg.open) dlg.close();
+    }
+    // 닫으면 그 줄의 고치기 단추로 돌아간다 (저장하면 칸을 새로 그리므로 다시 찾는다)
+    on(dlg, 'close', () => {
+      const i = editI;
+      editI = -1;
+      const btn = i >= 0 ? trs[i].querySelector('.wset-btn') : null;
+      if (btn && !trs[i].hidden) btn.focus({ preventScroll: true });
+    });
+    on(dlg, 'cancel', (event) => { if (editBusy) event.preventDefault(); }); // Esc: 저장 중에는 닫지 않음
+    on(dlg, 'click', (event) => { if (event.target === dlg && !editBusy) closeEdit(); }); // 바깥(어두운 곳) 누르면 닫기
+    on(closeBtn, 'click', () => { if (!editBusy) closeEdit(); });
+
+    on($('#w-body'), 'click', (event) => {
+      const b = event.target.closest('[data-edit]');
+      if (b) openEdit(Number(b.dataset.edit));
+    });
+
+    // 한 줄의 배정을 바꾸고 그 줄·숫자·거르기만 다시 그린다
+    function applyRowPlan(r, fix) {
+      setPlan(r, r.def, fix);
+      const tr = trs[r.i];
+      tr.querySelector('.wt-set').innerHTML = String(setCell(r, true));
+      tr.querySelector('.wt-ko').innerHTML = String(koCell(r));
+      updateBands();
+      applyFilter();
+    }
+
+    on(editForm, 'submit', async (event) => {
+      event.preventDefault();
+      if (editBusy || editI < 0) return;
+      const r = rows[editI];
+      const checked = radios.find((x) => x.checked);
+      const set = checked ? checked.value : '';
+      const ko = String(koIn.value || '').trim().replace(/\s+/g, ' ');
+      koIn.removeAttribute('aria-invalid');
+      if (!PLAN_SET_RE.test(set)) { setEditMsg('학기를 하나 골라 주세요.', 'bad'); return; }
+      if (ko.length > PLAN_KO_MAX || hasBadChars(ko)) {
+        koIn.setAttribute('aria-invalid', 'true');
+        setEditMsg(`뜻은 ${PLAN_KO_MAX}자까지, < > 없이 적어 주세요.`, 'bad');
+        koIn.focus();
+        return;
+      }
+      if (r.fixed ? (set === r.fixSet && ko === r.fixKo) : (set === r.planDef && !ko)) { setEditMsg('바뀐 것이 없어요.', 'busy'); return; }
+      setBusy(true);
+      setEditMsg('저장하는 중이에요…', 'busy');
+      let res;
+      try {
+        res = await reqApi.savePlan({ word: r.word, set, ko });
+      } catch (err) {
+        res = { ok: false, error: (err && err.code) || 'NETWORK' };
+      }
+      if (!alive) return;
+      setBusy(false);
+      if (!res || !res.ok) {
+        setEditMsg(planErrorText(res), 'bad');
+        if (res && res.field === 'ko') koIn.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      const savedSet = PLAN_SET_RE.test(String(res.set)) ? String(res.set) : set;
+      const savedKo = typeof res.ko === 'string' ? res.ko : ko;
+      applyRowPlan(r, [savedSet, savedKo]);
+      closeEdit();
+      ctx.toast(`${r.head} 배정을 고쳤어요: ${savedSet}${savedKo ? ` · ${savedKo}` : ''}`);
+    });
+
+    on(resetBtn, 'click', async () => {
+      if (editBusy || editI < 0) return;
+      const r = rows[editI];
+      if (!r.fixed) return;
+      setBusy(true);
+      setEditMsg('기본값으로 되돌리는 중이에요…', 'busy');
+      let res;
+      try {
+        res = await reqApi.resetPlan(r.word);
+      } catch (err) {
+        res = { ok: false, error: (err && err.code) || 'NETWORK' };
+      }
+      if (!alive) return;
+      setBusy(false);
+      if (!res || !res.ok) { setEditMsg(planErrorText(res), 'bad'); return; }
+      applyRowPlan(r, null);
+      closeEdit();
+      ctx.toast(`${r.head} 배정을 기본값${r.plan ? `(${r.plan})` : ''}으로 되돌렸어요.`);
+    });
+  }
+
+  // 배정 내려받기: 지금 배정(기본값 + 고친 값)을 data/word-plan-2022.js 모양으로 → 저장소 기본값 갱신용
+  on($('#w-plan-dl'), 'click', async () => {
+    let head = '';
+    try {
+      const res = await fetch('data/word-plan-2022.js', { cache: 'no-store' });
+      const text = res.ok ? await res.text() : '';
+      const k = text.indexOf('window.WORD_PLAN_2022');
+      if (k > 0) head = text.slice(0, k);
+    } catch { /* 아래 짧은 머리 주석 */ }
+    if (!alive) return;
+    if (!head) head = '// 교육과정 권장 단어 799개의 학기 배정(계획)과 한국어 뜻 — 추정 배정(계획)이며 교육과정이 정한 것이 아님.\n';
+    const blob = new Blob([planFileText(rows, head)], { type: 'text/javascript;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'word-plan-2022.js';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const fixedN = rows.filter((r) => r.fixed).length;
+    ctx.toast(`word-plan-2022.js를 내려받았어요(고친 값 ${fixedN}개 반영). 저장소 data 폴더의 파일과 바꿔 주세요.`);
+  });
 
   // ---------- 요청 보내기 ----------
   const form = $('#w-req');
@@ -649,6 +1006,7 @@ export function mount(root, d, ctx) {
     renderPicked();
   }
 
+  updateBands();
   applyFilter();
   return cleanup;
 }
