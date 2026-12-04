@@ -782,10 +782,13 @@ document.addEventListener('pointerdown', () => {
   ctx();
   if (bgm.on && bgm.useFile) bgm.audio.play().catch(() => {});
 }, { once:true });
-const MAIN_URL = String(CONFIG.MAIN_URL || '').trim();
+// "메인으로" 버튼: config.js의 MAIN_URL이 있으면 그 주소, 비어 있으면 Fun English 포털의 게임 고르기(../#/select).
+// 로그인하지 않았으면 포털이 학생 로그인 화면으로 보내 준다. 포털 iframe 안에서도 창 전체가 이동하도록 target="_top"
+const MAIN_URL = String(CONFIG.MAIN_URL || '').trim() || '../#/select';
 ['#to-main', '#noauth-main'].forEach(id => {
   const a = $(id);
-  if (MAIN_URL) a.href = MAIN_URL; else a.hidden = true;
+  a.href = MAIN_URL;
+  a.target = '_top';
 });
 $('#practice-tag').hidden = !PRACTICE;
 

@@ -350,3 +350,38 @@
 
 ### 메인 세션 후속 수정 (스피드 퀴즈 Review 남은 문제)
 - **5단계 함정의 과거형(보통) 제외**: `speed/quiz.js`에 `PAST_TENSE`(ran drew wrote sat drank rode ate swam sang flew made bought wore read 등)를 두어 스피드 퀴즈 함정에서만 뺌(듣고 쓰기는 그대로). 확인: 5단계 그림·뜻→영어 문제 2,400개 생성, 과거형 보기 0, 함정 보기 4,775개는 그대로 섞임.
+
+## 2026-12-04 공유 준비 Review
+
+> Review 서브에이전트(Build와 분리). 근거: `spec-share.md`, `instructions/11-build-share.md`, `instructions/12-review-share.md`.
+> 시험 방법: Node에서 `records.js`를 가짜 `location`으로 불러 잠금 표 시험(24경우 × 덮어쓰기 주소 있음/없음 = 48건). Playwright(Chromium)에서 `page.route`로 `https://hyunsik-jo20.github.io/word-jewel-quest/`(원본)과 `https://teacher2.github.io/fun-english/`(복제본)을 저장소 파일로 흉내 내고, `*.ai.studio`·`*.run.app`은 가짜 서버로 가로챔(실제 서버 요청 0). `config.js`·`memory/config.js`는 가로채는 응답에서만 바꿔 시험(파일은 그대로). localhost(`python3 -m http.server`)와 `file:`도 확인. 띄운 서버는 정리함.
+
+### 항목별 결과
+
+| 항목 | 결과 | 확인한 내용 |
+|---|---|---|
+| A. 잠금 판단 | 통과 | 원본 주소(루트·`index.html`·`memory/…`·끝 `/` 없음)·대문자 호스트/경로 통과. 다른 아이디·같은 아이디 다른 저장소·`word-jewel-quest-copy`·사용자 도메인·localhost·127.0.0.1·`file:` 잠금. RECORD_SITE 빈칸/없음 → 잠금 없음. `https://`·`http://`·끝 `/`·대문자·앞뒤 공백으로 적어도 같게 판단. `configure()` 덮어쓰기 주소에도 똑같이 적용. 잠금 중 `send()`는 기기 기록(history)에만 남고 대기열 0·요청 0, `get()`은 `DISABLED`로 거절. RECORD_URL이 비면 `locked()`는 false(원래 체험 모드). |
+| B. 회귀 | 통과 | 원본 주소: 교사 로그인(체험 안내 없음) → 가짜 서버 `/api/records` → 대시보드에 실제 기록(1학년 99반 1번). 4게임(카드 뒤집기·보석·듣고 쓰기·스피드 퀴즈) 모두 `../config.js`·`../js/lib/records.js`를 부르고 `url()`=서버 주소, 기록 POST 4건·대기열 0, 카드 뒤집기·듣고 쓰기·스피드 퀴즈 `/api/player` 요청 정상. 복제 주소: 4게임 모두 `url()`="" 서버 요청 0. 복제 + RECORD_SITE "" 또는 자기 주소(`Teacher2.github.io/fun-english/`) → 다시 POST 4건·실제 대시보드. |
+| C. 안내 문구 | 통과 | 잠겼을 때만 교사 로그인 `.demo-note[data-lock=site]`·대시보드 `.demo-band[data-lock=site]` 문구. RECORD_URL ""이면 원래 문구 그대로. 430px 폭에서 가로 스크롤·잘림 없음(스크린숏 확인). 학생 첫 화면·학생 로그인에는 RECORD_SITE/SHARE.md 문구 없음. |
+| D. 카드 뒤집기 메인으로 | 통과 | 포털 학생 로그인 → `#/play/memory` iframe 안 **메인으로**: 보임, `target=_top`, 누르면 최상위 창이 `…/#/select`(게임 고르기)로(원본·복제본 모두). 단독 `?nick=4-2-07`: 보임·`../#/select`. 로그인 없이 `memory/`: noauth 화면의 **메인 페이지로 가기** → 포털이 학생 로그인으로 보냄. `MAIN_URL` 지정 시 두 버튼 모두 그 주소. |
+| E. SHARE.md·README | 통과(작은 수정 3) | GitHub 문서 기준 순서·버튼 이름 확인(Use this template → Create a new repository → visibility → Create repository from template / Settings → Pages → Build and deployment → Source: Deploy from a branch → main · / (root) → Save). `설정_안내.md` 1~8단계·Secrets 이름·`문제가-생기면` 앵커·`memory/words.js`(학기 4개×20줄)·`memory/images/그림_넣는_방법.txt`·`listen/images.js`·보석 게임 "⚙️ 선생님 단어·시간 설정" 버튼 모두 실제와 맞음. 링크 깨짐 없음. 교사 코드·키 값 없음. RECORD_SITE를 안 바꾸면 기록이 안 쌓인다는 점을 7·11·12장에서 분명히 알림. 시험 번호 1-99-01은 클라이언트·서버 ID 규칙을 통과하고 대시보드 첫 반으로 보임. |
+| F. 개인정보·보안 | 통과 | 기록 필드 그대로(학년·반·번호 ID만), 새로 수집·저장하는 값 없음. 비밀값 없음. |
+| G. 문법·콘솔 | 통과 | `node --check`(config.js, records.js, memory/config.js, memory 인라인 스크립트), ES 모듈 검사(dashboard.js, teacher-login.js) 통과. 모든 시나리오 콘솔 오류 0(bgm.mp3 404 제외). |
+
+### 직접 고친 것 (SHARE.md)
+
+1. 4장 5번: 마지막 버튼을 **Create repository**(화면에 따라 **Create repository from template**)로 — GitHub 문서는 "Create repository from template"로 적고 있어 두 이름 모두 적음.
+2. 7장: "`RECORD_URL`과 `RECORD_SITE`는 꼭 둘 다 바꾸세요. `RECORD_SITE`만 바꾸고 `RECORD_URL`을 원본 그대로 두면 우리 반 기록이 원본 선생님 시트로 갑니다." 한 줄 추가(잠금이 막지 못하는 유일한 경우).
+3. 10장 QR: Chrome 현재 메뉴 이름대로 **⋮(더보기) → 전송, 저장, 공유(Cast, save, and share) → QR 코드 만들기**로 고침.
+
+### 남은 문제
+
+| 심각도 | 내용 |
+|---|---|
+| 중간 | 복제한 선생님이 `RECORD_SITE`만 자기 주소로 바꾸고 `RECORD_URL`을 원본 그대로 두면 학생 기록이 원본 시트로 간다(설계상 화면 쪽 잠금으로는 막을 수 없음). SHARE.md에 경고를 더했음. 근본적으로 막으려면 서버가 `Origin`을 확인하는 방법이 있으나 `server/` 변경이라 이번 범위 밖. |
+| 낮음 | `server/aistudio/설정_안내.md`(이번 수정 금지 범위) 7단계는 `RECORD_URL: "",`이 비어 있다고 적지만 템플릿 복제본에는 원본 주소가 들어 있고, RECORD_SITE 설명·localhost 시험(`http://localhost:3000`) 때 잠금이 걸린다는 말이 없다. SHARE.md가 7번에서 덮어 안내하므로 당장 문제는 아니나 다음에 한 줄 맞추면 좋다. |
+| 낮음 | 같은 GitHub 아이디로 사이트 두 개(`아이디.github.io/a`, `/b`)를 열면 브라우저 저장소(대기열)를 함께 쓴다. 한쪽에서 못 보낸 기록이 다른 쪽 서버로 갈 수 있다(원래 구조의 문제, 학교 간 복제에는 해당 없음). |
+| 낮음 | `RECORD_SITE`에 `www.`나 `/index.html`까지 적으면 자기 사이트에서도 잠긴다. SHARE.md 예시대로 적으면 문제없음. |
+| 안내 | 템플릿 지정(Settings → General → Template repository)과 LICENSE는 사용자가 직접 정할 일(spec-share E·F). |
+
+**결론: 통과.** 기록 주소 잠금은 4개 게임과 포털 모두에 적용되고, 잠금이 풀린 경우 기존 동작은 바뀌지 않았다.

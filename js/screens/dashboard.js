@@ -1,6 +1,6 @@
 // 교사 대시보드 — #/dashboard (spec 14장)
 // 기록 서버(구글 시트)의 기록을 받아 반 차트 + 학생 목록 + 학생 상세로 보여 준다.
-// 서버 주소가 없으면 체험 모드(예시 데이터). 학생은 '4학년 2반 7번'처럼 번호로만 보인다.
+// 서버 주소가 없거나 사이트 주소가 RECORD_SITE와 다르면 체험 모드(예시 데이터). 학생은 '4학년 2반 7번'처럼 번호로만 보인다.
 import { html } from '../lib/html.js';
 import {
   formatRelative, formatDateTime, formatClock, formatMonthDay, formatNumber, toPercentNumber,
@@ -9,6 +9,8 @@ import { icon, art, logo, avatar, player, winBar } from '../ui/parts.js';
 import { stackedBarChart, scoreLineChart } from '../ui/charts.js';
 
 const FILTER_KEY = 'funeng.dash.filters';
+// 기록 서버 주소는 있지만 이 사이트 주소가 config.js의 RECORD_SITE와 달라 체험 모드인지 (js/lib/records.js)
+const siteLocked = () => Boolean(window.FunEngRecords?.locked?.());
 const PERIODS = [
   { id: 'week', label: '이번 주' },
   { id: '30d', label: '최근 30일' },
@@ -318,7 +320,9 @@ export function view(d, ctx) {
   return html`
 <div class="screen" data-screen="dashboard">
   ${header(d, user)}
-  ${d.mode === 'demo' ? html`<p class="demo-band" role="note">${icon('i-alert')}<span><b>체험 모드:</b> 예시 데이터예요. 기록 서버를 연결하면 우리 반 기록이 보여요.</span></p>` : ''}
+  ${d.mode === 'demo' ? (siteLocked()
+    ? html`<p class="demo-band" role="note" data-lock="site">${icon('i-alert')}<span><b>체험 모드:</b> 예시 데이터예요. 이 사이트 주소가 config.js의 RECORD_SITE와 달라서 기록을 보내지 않아요. SHARE.md를 보세요.</span></p>`
+    : html`<p class="demo-band" role="note">${icon('i-alert')}<span><b>체험 모드:</b> 예시 데이터예요. 기록 서버를 연결하면 우리 반 기록이 보여요.</span></p>`) : ''}
 
   <main class="dash" id="main" tabindex="-1">
     <div class="dash__head">
