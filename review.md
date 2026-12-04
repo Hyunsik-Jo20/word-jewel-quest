@@ -1,3 +1,40 @@
+## 37. 그림 204개 Review (2026-12-04)
+> 검증: Review 서브에이전트(Build와 별도, 지침 `instructions/37-review-images-all.md`) · 대상: 브랜치 `claude/project-thread-b56391` 커밋 `3ee72d5` 위 작업 트리(커밋 전: 수정 4개 + 새 png 204개)
+> 확인 환경: Linux, Node 22, Chrome(Playwright). 정적 서버(127.0.0.1)만 사용하고, 서버 밖 요청은 모두 Playwright route로 끊었다(기록 서버 `fun-english-record-server.ai.studio`·`fonts.googleapis.com`은 요청 시도만 있고 모두 abort, 실제 나간 요청 0건). 비교용 "이전 상태"는 `git archive origin/main` 사본으로 따로 띄웠다. 임시 파일 `/tmp/review37/`.
+
+### 결과: 통과 — 꼭 고칠 것 없음 (참고 4건)
+
+| # | 항목 | 결과 | 확인한 것 |
+| --- | --- | --- | --- |
+| 1 | 바뀐 범위 | 통과 | `git diff origin/main`: 수정 `HANDOFF.md`·`listen/README.md`·`listen/images.js`·`memory/README.md` 4개 + 지침 36·37(이미 커밋됨) + 새 png 204개(추적 안 된 새 파일). `memory/images/`의 기존 파일 변경·삭제 **0**(`git status`에서 `??` 말고 없음). `js/`·`memory/index.html`·`listen/listen.js`·`speed/`·`jewel/`·`data/`·`server/`·`config.js`·`spec.md` 변경 **0**(기록 값 모양 그대로). |
+| 2 | `listen/images.js` | 통과 | 354개, 중복 **0**, 앞 150개가 `origin/main` 목록과 **순서까지 같음**, 뒤 204개가 `words-by-semester.txt`와 **같은 단어·같은 순서**. 학기 주석 8개(3-1 24·3-2 39·4-1 47·4-2 35·5-1 15·5-2 15·6-1 25·6-2 4 = 204)의 개수와 단어별 학기가 목록 파일과 **불일치 0**. 204개 모두 `data/word-plan-2022.js`의 키이고 그 학기가 같음(불일치 0). 머리 주석 354개·"계획 배정 기준" 표기 있음. |
+| 3 | 그림 파일 | 통과 | 204개 모두 있음, PNG RGB **200×200**, 크기 18.1~58.0KB(60KB 초과 **0**), 이름 `^[a-z]+$` = 목록 단어, `/mnt/project-files/images-all/png/`와 SHA-256 **전부 같음**(다른 것 0). 354개 목록 단어 모두 파일 있음(빠진 것 0). `memory/images/`는 355개 = png 354 + `그림_넣는_방법.txt` 1(원래 있던 안내 파일). |
+| 4 | 그림이 단어와 맞는지 | 통과(참고 1·2) | 204장 **전부**를 이름표를 붙인 9장 모음으로 직접 봄(요구 30장 이상). 뜻이 안 맞는 그림 **0**, 그림 안에 글자·숫자가 들어간 것 **0**(모음 위 이름표는 내가 붙인 것). 같은 화풍(둥근 선 스티커)이고 흰 바탕. |
+| 5-a | 듣고 쓰기 | 통과 | 3-2·4-2·5-1·6-2에서 시작해 낙하 중 새 그림 확인(실제 화면 `<img>`가 열림): 3-2 glass·album·picture, 4-2 button·salad, 5-1 paint·college, 6-2 idea. 이미지 요청 404 **0**, JS 오류 **0**, 그림 깨짐(BROKEN) 0. 학기 시작 때 새 그림이 미리 불러와진 수 = 3-2 39·4-2 35·5-1 15·6-2 4(= 학기별 새 단어 수와 같음). |
+| 5-b | 스피드 퀴즈 | 통과 | 같은 4학기: 새 그림이 화면에 뜬 것 — 3-2 breakfast·wedding·album·cheese·juice·grandfather, 4-2 grape·ribbon·money·soup·steak·black·skirt, 5-1 marathon·medal·note(6-2는 이 짧은 한 판에서 새 그림이 안 나왔으나 4장 모두 200으로 불러와짐, 5-c·5-a에서 idea 확인). 404 **0**, JS 오류 **0**. |
+| 5-c | 카드 뒤집기 | 통과 | 판을 14번 새로 시작: 3-2 새 그림 7(chocolate·watch·wedding·key·wall·fork·breakfast), 4-2 11(truck·doughnut·orange·color·yellow·gum·brown·helmet·black·hamburger·pink), 5-1 3(build·medal·point), 6-2 2(idea·drop). 404 **0**, JS 오류 **0**. |
+| 5-d | 교사 단어 목록(#/words, 교사 세션) | 통과 | 799줄, "그림 있음" 요약 **135 → 338**(+203), 표의 그림 있음 칸(`.wimg--yes`) **142 → 345**(+203), "그림 없음" 664 → 461. JS 오류 0. |
+| 6 | 문서 개수 | 통과(참고 3) | `HANDOFF.md` 19줄·`listen/README.md` 38줄·`memory/README.md` 23줄·`listen/images.js` 2줄 모두 354(150 + 204)와 학기별 24·39·47·35·15·15·25·4 숫자가 맞음. |
+
+### Build가 물은 것: 단어 목록 "그림 있음"이 204가 아니라 203 늘어난 까닭
+- **확인됨 — 정상.** `farm` 줄은 이미 "그림 있음"이었다. 이전 상태(`origin/main`)에서 `FunEngWords.hasImage('farm')`는 false이지만 `farmer.png`(5-1 기본 단어)가 있어서 `js/screens/words.js`의 `joinWords`가 `farmer`를 파생형(`baseCandidates`: `-er` 떼기)으로 `farm` 줄에 이어 붙이고, 줄의 `hasImage`가 `variants.some(...) || hits.some(hasImage)`라서 `farm` 줄이 이미 그림 있음으로 셌다(이전 상태 화면에서 `farm` 줄 그림 칸 = 있음 직접 확인). 새로 `farm.png`가 들어와도 그 줄은 이미 센 줄이라 +0.
+- 그래서 새 단어 204개 − `farm` 1개 = **+203**이 맞다. 표의 그림 칸 증가(+203)와 요약(+203)도 같다. 다른 줄은 겹치지 않았다(664 → 461 = 203 감소).
+
+### 참고(고치지 않아도 됨)
+1. 그림이 살짝 애매한 단어: `bat`(박쥐 — 4-1 동물 주제에 맞고 야구 방망이와 헷갈릴 수 있음), `tail`(다람쥐 꼬리), `track`(빨간 트랙 일부만 잘림), `color`(작은 무지개 물방울 7개로 작게 그려짐). 모두 뜻이 틀린 것은 아니라 통과로 봄. 눈에 걸리면 나중에 다시 그리면 된다.
+2. `break`는 깨진 접시 그림이고 `drop`은 아이스크림을 떨어뜨리는 그림이다. 뜻과 맞음.
+3. **문서 두 곳이 옛 숫자 그대로**(Build 범위 밖이라 안 고쳐진 것, 동작과 무관): (a) `speed/README.md` 19줄 "그림은 `listen/images.js` 목록(3·4학년 70개, 5·6학년 80개)" → "354개(기본 150 + 교육과정 권장 단어 204)"로 고치면 좋다. (b) `memory/images/그림_넣는_방법.txt`의 "[필요한 파일 이름 160개]" 목록은 기본 게임 단어 160개 기준이라 204개가 안 적혀 있다 — 다음 Plan·Build 때 한 줄 더하면 됨.
+4. `memory/music/bgm.mp3` 404 한 건은 이전부터 있던 것(배경음악 파일이 저장소에 없음). 이번 변경과 무관.
+
+### 못 한 것
+- 영어 음성(TTS)은 시험 브라우저에 없어 가짜 음성으로 넘겼다(그림·화면 확인에는 영향 없음). 실제 발음은 사람이 한 번 들어 볼 것.
+- 실제 기록 서버 전송은 일부러 막았다(전송 필드는 코드 변경이 없어 그대로).
+
+### 고칠 것
+- **꼭 고칠 것 없음.** 원하면 참고 3의 (a) `speed/README.md` 숫자 한 줄만 고치면 된다.
+
+---
+
 ## 2026-12-04 학기 배정 단어 게임 연결 Review
 > 검증: Review 서브에이전트(Build와 별도, 지침 `instructions/35-review-plan-words-games.md`) · 근거: 지침 31번, `docs/plans/spec-plan-words-games.md` · 대상: 브랜치 `claude/project-thread-99s0r9` 커밋 `b053041` 위 작업 트리(바뀐 파일 28개, 커밋 전)
 > 확인 환경: Linux, Node 22.23, Chrome(Playwright 1.63). 저장소 밖 임시 폴더에서 정적 서버 2개(새 코드, `git archive`로 뽑은 HEAD 복사본)와 메모리 기록 서버(`MEMORY_STORE=1 TEACHER_CODE=test-code`, 127.0.0.1 밖 소켓을 막는 장치)를 띄웠다. 브라우저는 실제 기록 서버 주소로 가는 요청을 Playwright route로 가로채 가짜 응답(`/api/word-plan` 고친 값·지연·404·500·이상한 값, `/api/record` 받기)을 주고, `fonts.googleapis.com`은 빈 CSS로 채우고, 그 밖의 외부 요청은 끊었다. 단어 한 겹·문제 고르기는 Node `vm`으로 저장소 파일을 그대로 불러 시뮬레이션했다. **실제 기록 서버·googleapis로 나간 요청 0건**(서버 막음 장치 기록 0줄).
