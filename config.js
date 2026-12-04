@@ -5,6 +5,11 @@ window.FUNENG_CONFIG = {
   // AI Studio 앱(서버) 주소. 예: "https://fun-english-records-xxxx.run.app"  (끝에 / 없이)
   // 비워 두면 체험 모드: 예시 데이터로 보이고 기록은 이 기기에만 남습니다.
   RECORD_URL: "https://fun-english-record-server.ai.studio",
+  // 이 사이트 주소(https:// 빼고 적기). 이 주소에서 열렸을 때만 RECORD_URL로 기록을 보냅니다.
+  // 템플릿으로 복제했다면 내 사이트 주소(예: "내아이디.github.io/내저장소이름")로 바꾸거나 비워 두세요.
+  // 주소가 다르면 기록을 보내지 않고 체험 모드가 됩니다(내 컴퓨터 localhost에서 열 때도 같음).
+  // 비워 두면("") 어느 주소에서 열든 RECORD_URL로 기록을 보냅니다.
+  RECORD_SITE: "hyunsik-jo20.github.io/word-jewel-quest",
   SCHOOL_NAME: "",          // 화면에 보일 학교 이름(선택)
   GRADES: [3, 4, 5, 6],     // 로그인 화면 학년 선택지
   MAX_CLASS: 12,            // 반 선택지 1..MAX_CLASS

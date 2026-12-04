@@ -1,10 +1,14 @@
 // 교사 로그인 — #/login/teacher
 // 교사 코드 1개로 들어간다(spec 14장). 기록 서버가 없으면 체험 모드(아무 코드나 → 예시 데이터).
+// 서버 주소가 있어도 사이트 주소가 RECORD_SITE와 다르면 체험 모드이고, 그 이유를 한 줄 알린다(spec-share A).
 import { html } from '../lib/html.js';
 import { icon, logo, backButton, winBar } from '../ui/parts.js';
 import { bindLoginForm, bindPasswordToggles, createLock, guardSignIn } from '../ui/login-form.js';
 
 const EMPTY_MESSAGE = '교사 코드를 입력해 주세요.';
+
+// 기록 서버 주소는 있지만 이 사이트 주소가 config.js의 RECORD_SITE와 달라 체험 모드인지 (js/lib/records.js)
+const siteLocked = () => Boolean(window.FunEngRecords?.locked?.());
 
 export const title = () => '선생님 로그인';
 
@@ -29,7 +33,9 @@ export function view(opts) {
           <form class="form" id="form-teacher" novalidate>
             <h1 class="form__title" tabindex="-1">선생님 로그인</h1>
             <p class="sub">교사 코드를 넣으면 학생들의 학습 기록을 볼 수 있어요.</p>
-            ${opts.demo ? html`<p class="demo-note">${icon('i-alert')}<span><b>지금은 체험 모드예요.</b> 기록 서버가 아직 연결되지 않아 아무 코드나 넣으면 예시 데이터로 들어가요.</span></p>` : ''}
+            ${opts.demo ? (siteLocked()
+              ? html`<p class="demo-note" data-lock="site">${icon('i-alert')}<span><b>지금은 체험 모드예요.</b> 이 사이트 주소가 config.js의 RECORD_SITE와 달라서 기록을 보내지 않아요. 고치는 방법은 SHARE.md를 보세요. 지금은 아무 코드나 넣으면 예시 데이터로 들어가요.</span></p>`
+              : html`<p class="demo-note">${icon('i-alert')}<span><b>지금은 체험 모드예요.</b> 기록 서버가 아직 연결되지 않아 아무 코드나 넣으면 예시 데이터로 들어가요.</span></p>`) : ''}
 
             <div class="alert" id="tc-alert" role="alert">${icon('i-alert')}<span class="alert__text"></span></div>
 

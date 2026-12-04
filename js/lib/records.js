@@ -1,6 +1,7 @@
 // 게임 기록 보내기 (포털·카드 뒤집기·보석 게임·듣고 쓰기·스피드 퀴즈가 함께 쓰는 일반 <script>, ES 모듈 아님).
 // - 불러오는 순서: config.js → 이 파일 → 게임 코드. window.FunEngRecords 하나만 만든다.
 // - 서버 주소(RECORD_URL)가 비어 있으면 아무것도 보내지 않는다(체험 모드). 기록은 이 기기 기록에만 남긴다.
+// - 이 앱이 열린 주소가 config.js의 RECORD_SITE와 다르면(복제한 다른 사이트, 내 컴퓨터 등) 서버 주소가 있어도 체험 모드다. locked()로 알 수 있다.
 // - 보낼 기록은 이 기기(localStorage) 대기열에 먼저 넣고 보낸다. 인터넷이 끊기면 다음에 다시 보낸다(최대 300줄).
 // - 학생 정보는 학년·반·번호(학생 ID '4-2-07')뿐이다. 이름·계정은 받지도 보내지도 않는다.
 // 서버 API: server/aistudio/server.js (POST /api/record, GET /api/player, /api/rank, /api/records, /api/health)
@@ -43,10 +44,47 @@
     u = u.replace(/\/+$/, '').replace(/\/api(\/health)?$/i, '').replace(/\/+$/, '');
     return /^https?:\/\/[^\s]+$/i.test(u) ? u : '';
   }
-  function url() {
+  // 잠금을 보기 전의 서버 주소 (memory/config.js 같은 덮어쓰기 주소가 먼저)
+  function rawUrl() {
     if (urlOverride) return urlOverride;
     var cfg = global.FUNENG_CONFIG || {};
     return normalizeUrl(cfg.RECORD_URL);
+  }
+
+  // ---- 기록 주소 잠금 (config.js의 RECORD_SITE) ----
+  // 템플릿으로 복제한 다른 학교 사이트에서 원본 선생님 시트로 기록이 가지 않게 한다.
+  // 이 앱이 열린 주소(호스트+경로)가 RECORD_SITE로 시작하고, 그 다음 글자가 없거나 '/'일 때만 기록을 보낸다.
+  //   예) RECORD_SITE 'hyunsik-jo20.github.io/word-jewel-quest'
+  //       통과: hyunsik-jo20.github.io/word-jewel-quest/ , .../word-jewel-quest/memory/index.html
+  //       잠금: hyunsik-jo20.github.io/word-jewel-quest-copy/ , 다른아이디.github.io/... , localhost, file:
+  // RECORD_SITE가 비어 있으면 잠금 없음.
+  function normalizeSite(value) {
+    return String(value == null ? '' : value).trim().replace(/^["']|["']$/g, '').trim()
+      .toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  }
+  function currentSite() {
+    try {
+      var loc = global.location || {};
+      return (String(loc.host || '') + String(loc.pathname || '')).toLowerCase();
+    } catch (e) {
+      return '';
+    }
+  }
+  function siteAllowed(site, here) {
+    if (!site) return true;
+    if (here.slice(0, site.length) !== site) return false;
+    var next = here.charAt(site.length);
+    return next === '' || next === '/';
+  }
+  // 서버 주소는 있는데 이 사이트 주소가 RECORD_SITE와 달라 보내지 않는 중이면 true
+  function locked() {
+    if (!rawUrl()) return false;
+    var cfg = global.FUNENG_CONFIG || {};
+    return !siteAllowed(normalizeSite(cfg.RECORD_SITE), currentSite());
+  }
+
+  function url() {
+    return locked() ? '' : rawUrl();
   }
   // 카드 뒤집기의 memory/config.js처럼 게임마다 따로 정한 주소가 있으면 그 주소를 쓴다
   function configure(options) {
@@ -253,6 +291,7 @@
     configure: configure,
     url: url,
     enabled: function () { return Boolean(url()); },
+    locked: locked,
     parseStudent: parseStudent,
     makeStudentId: makeStudentId,
     isStudentId: isStudentId,

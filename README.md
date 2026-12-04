@@ -1,11 +1,17 @@
 # Fun English · 초등 영어 단어 게임
 
-- 앱 주소: https://hyunsik-jo20.github.io/word-jewel-quest/
+> **이 앱을 우리 학교에서 쓰려면 → [SHARE.md](SHARE.md)**
+> 내 저장소로 복제하고, 내 사이트 주소와 내 구글 시트 기록을 만드는 순서를 안내합니다.
+
+원본 체험 주소(조현식 선생님 반 기록 서버에 연결됨, **다른 학교 학생에게 나눠 주지 마세요**):
+
+- 앱: https://hyunsik-jo20.github.io/word-jewel-quest/
 - 01 카드 뒤집기 (단독): https://hyunsik-jo20.github.io/word-jewel-quest/memory/
 - 02 보석 게임 (단독): https://hyunsik-jo20.github.io/word-jewel-quest/jewel/
 - 03 듣고 쓰기 (단독): https://hyunsik-jo20.github.io/word-jewel-quest/listen/ — 설명: [listen/README.md](listen/README.md)
 - 04 스피드 퀴즈 (단독): https://hyunsik-jo20.github.io/word-jewel-quest/speed/ — 설명: [speed/README.md](speed/README.md)
-- 디자인 기준: [design/DESIGN.md](design/DESIGN.md) (Clay 파스텔)
+
+디자인 기준: [design/DESIGN.md](design/DESIGN.md) (Clay 파스텔)
 
 ## 로그인과 기록 (설정)
 
@@ -18,6 +24,7 @@
 | 값 | 뜻 |
 |---|---|
 | `RECORD_URL` | 기록 서버 주소(끝에 `/` 없이). **비워 두면 체험 모드**: 대시보드는 예시 데이터, 학생 기록은 그 기기에만 남음 |
+| `RECORD_SITE` | 이 사이트 주소(`https://` 빼고, 예: `아이디.github.io/저장소이름`). **이 주소에서 열렸을 때만** `RECORD_URL`로 기록을 보냄. 다른 주소(복제한 사이트, 내 컴퓨터 `localhost` 등)에서 열면 체험 모드. 비워 두면 잠금 없음. 복제했다면 내 주소로 바꾸기 → [SHARE.md](SHARE.md) |
 | `SCHOOL_NAME` | 화면에 보일 학교 이름(선택) |
 | `GRADES`, `MAX_CLASS`, `MAX_NUMBER` | 학생 로그인 화면의 학년·반·번호 선택지 |
 
@@ -29,6 +36,7 @@
 
 - 보석 게임만: `jewel/index.html`을 더블클릭하면 바로 열립니다.
 - 전체 포털(로그인·게임 선택): 브라우저 보안 때문에 파일 더블클릭으로는 열리지 않습니다. 위 앱 주소를 쓰거나, 프로젝트 폴더에서 `python -m http.server 8000` 실행 → http://localhost:8000/ 을 여세요.
+- 내 컴퓨터(`localhost`)에서 열면 `RECORD_SITE`와 주소가 달라 기록을 보내지 않습니다(체험 모드). 내 컴퓨터에서 실제 서버로 시험하려면 잠깐 `RECORD_SITE: ""`로 비우세요(시험 뒤 되돌리기).
 
 ## 게임 목록
 
