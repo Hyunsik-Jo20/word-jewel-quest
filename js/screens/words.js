@@ -307,7 +307,10 @@ function planNote(d) {
   }
   if (!d.remote.ok && d.remote.error !== 'DISABLED') {
     const old = d.remote.error === 'NOT_FOUND';
-    return html`<p class="wnote" data-state="plan-remote">${icon('i-alert')}<span>원본 서버에서 고친 학기 배정을 불러오지 못해 기본 배정으로 보여요.${old && d.canEdit ? ' 원본 서버를 새 server.js로 다시 배포하면 고칠 수 있어요.' : ''}</span></p>`;
+    // 원본 관리자: 고친 값을 못 불러온 채 내려받으면 고친 값이 빠진 파일이 되므로 내려받기를 끈다(아래 #w-plan-dl)
+    const admin = !d.canEdit ? '' : old ? ' 원본 서버를 새 server.js로 다시 배포하면 고칠 수 있어요.'
+      : ' 고친 값이 빠지지 않게, 새로고침해서 불러오기 전에는 배정 내려받기를 할 수 없어요.';
+    return html`<p class="wnote" data-state="plan-remote">${icon('i-alert')}<span>원본 서버에서 고친 학기 배정을 불러오지 못해 기본 배정으로 보여요.${admin}</span></p>`;
   }
   return '';
 }
@@ -400,7 +403,7 @@ export function view(d) {
     ${bandBox()}
     <p class="words__hint wband__hint" id="w-band-hint">학기 배정은 계획(추정)이에요. 교육과정은 학년별 단어를 정하지 않고 학년군마다 ${BAND_MAX}단어 이내를 권장해요. sun(4-1)·sunny(6-1)처럼 한 단어가 두 학년군 게임에 나오면 양쪽에 세요.<span id="w-fix-count"></span></p>
     ${planNote(d)}
-    ${d.canEdit ? html`<div class="wplanadmin"><button type="button" class="btn btn--sm" id="w-plan-dl"${d.planFile ? '' : html` disabled`}>${icon('i-download')}<span>배정 내려받기</span></button><p>원본 관리자: 학기 태그를 누르면 계획 학기·뜻을 고쳐요(원본 서버 시트 <b>배정</b> 탭). 내려받은 파일로 저장소 <code>data/word-plan-2022.js</code>를 바꾸면 기본값이 돼요.</p></div>` : ''}
+    ${d.canEdit ? html`<div class="wplanadmin"><button type="button" class="btn btn--sm" id="w-plan-dl"${d.planFile && d.remote.ok ? '' : html` disabled`}>${icon('i-download')}<span>배정 내려받기</span></button><p>원본 관리자: 학기 태그를 누르면 계획 학기·뜻을 고쳐요(원본 서버 시트 <b>배정</b> 탭). 내려받은 파일로 저장소 <code>data/word-plan-2022.js</code>를 바꾸면 기본값이 돼요.</p></div>` : ''}
 
     <div class="wtools">
       <div class="wtools__row"><span class="wtools__label" id="w-tabs-l">학년</span><div class="chips" role="group" aria-labelledby="w-tabs-l" id="w-tabs">${TABS.map((t) => html`<button type="button" class="fchip" data-tab="${t.id}" aria-pressed="${t.id === d.tab ? 'true' : 'false'}">${t.label}</button>`)}</div></div>
@@ -848,6 +851,7 @@ export function mount(root, d, ctx) {
 
   // 배정 내려받기: 지금 배정(기본값 + 고친 값)을 data/word-plan-2022.js 모양으로 → 저장소 기본값 갱신용
   on($('#w-plan-dl'), 'click', async () => {
+    if (!d.planFile || !d.remote.ok) return; // 고친 값을 못 불러왔으면 내려받지 않는다(고친 값이 빠진 파일이 되지 않게)
     let head = '';
     try {
       const res = await fetch('data/word-plan-2022.js', { cache: 'no-store' });

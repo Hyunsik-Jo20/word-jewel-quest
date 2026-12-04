@@ -95,6 +95,7 @@ const PLAN_SET_RE = /^[3-6]-[12]$/; // 3-1 ~ 6-2
 const PLAN_KO_MAX = 20;             // 뜻 글자 수 (빈 뜻 = 기본 뜻 그대로)
 const PLAN_PER_MIN = 30;            // 같은 IP 분당 고치기(저장·기본값으로) 수
 const PLAN_CACHE_MS = 60 * 1000;    // 배정 읽기는 시트를 1분에 한 번만 (고치면 바로 갱신)
+const PLAN_RETRY_MS = 10 * 1000;    // 배정 읽기에 실패하면 10초 동안 다시 읽지 않고 옛 값(있으면)을 준다
 
 // ---------------------------------------------------------------------------
 // 값 다듬기
@@ -580,16 +581,27 @@ async function getRecords() {
 let planCache = null;   // { loaded, plan: Map(단어 → [학기, 뜻]), at }
 let planReading = null; // 동시에 여러 요청이 와도 시트는 한 번만 읽는다
 let planVersion = 0;    // 고칠 때마다 1씩: 고치기 전에 시작한 읽기가 새 캐시를 옛 값으로 덮지 않게
+let planFail = null;    // { at, err } 마지막 읽기 실패: PLAN_RETRY_MS 동안은 시트를 다시 읽지 않는다(누구나 부르는 GET이 실패한 시트를 거듭 읽지 않게)
 async function getPlan() {
   if (planCache && Date.now() - planCache.loaded < PLAN_CACHE_MS) return planCache;
+  if (planFail && Date.now() - planFail.at < PLAN_RETRY_MS) {
+    if (planCache) return planCache; // 읽기에 실패했으면 잠깐 옛 값을 준다
+    throw planFail.err;
+  }
   if (!planReading) {
     const version = planVersion;
     planReading = store.readPlanRows()
       .then((rows) => {
         const { plan, at } = readPlanRows(rows);
         const fresh = { loaded: Date.now(), plan, at };
+        planFail = null;
         if (version === planVersion) planCache = fresh;
         return fresh;
+      })
+      .catch((err) => {
+        planFail = { at: Date.now(), err };
+        if (planCache) return planCache;
+        throw err;
       })
       .finally(() => { planReading = null; });
   }
@@ -616,6 +628,7 @@ async function writePlan(item) {
     info.plan.delete(item.word);
   }
   planVersion += 1;
+  planFail = null;
   planCache = { loaded: Date.now(), plan: info.plan, at: info.at };
   return { removed, at: info.at };
 }
