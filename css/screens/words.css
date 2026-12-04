@@ -178,3 +178,6 @@ td.wt-pick{text-align:center}
   .wreq__clear{min-width:36px;padding:4px 8px}
   .wreq__send,.wreq__more{padding:8px 12px}
 }
+
+/* 게임 단어가 파생형·복합어일 때 (예: teach ← teacher) */
+.wt-form { display: block; font-size: .78em; opacity: .75; }

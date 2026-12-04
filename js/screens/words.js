@@ -88,40 +88,77 @@ async function loadGame() {
   return { words, hasImage: (en) => images.has(String(en).toLowerCase()) };
 }
 
-// 교육과정 목록 + 게임 단어 → 표의 줄들 (영어 비교는 소문자, 관련형은 보지 않는다)
+// 게임 단어가 표제어의 파생형·복합어일 때 찾아볼 기본형 후보 (앞쪽이 먼저)
+// 예: teacher→teach, dancer→dance, artist→art, scientist→science, sunny→sun, rainy→rain,
+//     camping→camp, shoes→shoe, bedroom→bed(+room), classroom→class(+room)
+export function baseCandidates(word) {
+  const w = String(word).toLowerCase();
+  const out = [];
+  const add = (s) => { if (s && s.length >= 2 && s !== w && !out.includes(s)) out.push(s); };
+  const undouble = (s) => (s.length > 2 && s.at(-1) === s.at(-2) ? s.slice(0, -1) : s);
+  if (w.endsWith('es')) add(w.slice(0, -2));
+  if (w.endsWith('s')) add(w.slice(0, -1));
+  if (w.endsWith('er')) { add(w.slice(0, -2)); add(w.slice(0, -1)); add(undouble(w.slice(0, -2))); }
+  if (w.endsWith('tist')) add(`${w.slice(0, -4)}ce`);
+  if (w.endsWith('ist')) add(w.slice(0, -3));
+  if (w.endsWith('ing')) { add(w.slice(0, -3)); add(`${w.slice(0, -3)}e`); add(undouble(w.slice(0, -3))); }
+  if (w.endsWith('y')) { add(w.slice(0, -1)); add(undouble(w.slice(0, -1))); }
+  return out;
+}
+
+// 교육과정 목록 + 게임 단어 → 표의 줄들 (영어 비교는 소문자)
+// 1) 표제어(원문의 / 표기 포함)와 같은 단어  2) 괄호 안 관련형과 같은 단어
+// 3) 파생형(baseCandidates)  4) 두 표제어를 이은 복합어(bedroom = bed + room, 앞 단어 줄에 연결)
 export function joinWords(basic, game) {
-  const gameByEn = new Map();
-  for (const w of game.words) {
-    const k = w.en.toLowerCase();
-    if (!gameByEn.has(k)) gameByEn.set(k, []);
-    gameByEn.get(k).push(w);
-  }
-  const matched = new Set();
   const rows = basic.map(([head, rel], i) => {
     const variants = head.split('/').map((s) => s.trim().toLowerCase()).filter(Boolean);
-    const hits = [];
-    for (const v of variants) {
-      const g = gameByEn.get(v);
-      if (g) { hits.push(...g); matched.add(v); }
-    }
-    const sets = [...new Set(hits.map((h) => h.set))].sort();
-    const ko = [...new Set(hits.map((h) => h.ko.trim()).filter(Boolean))].join(', ');
-    const hasImage = variants.some((v) => game.hasImage(v));
     const relText = String(rel ?? '').trim();
-    return {
-      i, n: i + 1, head: head.trim(), rel: relText, variants, word: variants[0] || '',
-      letter: head.trim().charAt(0).toUpperCase(), sets, ko, hasImage,
-      b34: sets.some((s) => bandOf(s) === '34'), b56: sets.some((s) => bandOf(s) === '56'),
-      text: `${head} ${relText} ${ko}`.toLowerCase(),
-    };
+    const related = relText.split(/[,/]/).map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z][a-z' -]*$/.test(s));
+    return { i, n: i + 1, head: head.trim(), rel: relText, variants, related, word: variants[0] || '', hits: [] };
   });
-  const outside = game.words
-    .filter((w) => !matched.has(w.en.toLowerCase()))
+  const byHead = new Map();
+  const byRel = new Map();
+  rows.forEach((r) => {
+    r.variants.forEach((v) => { if (!byHead.has(v)) byHead.set(v, r); });
+    r.related.forEach((v) => { if (!byRel.has(v)) byRel.set(v, r); });
+  });
+  const findRow = (en) => {
+    if (byHead.has(en)) return { row: byHead.get(en), how: '' };
+    if (byRel.has(en)) return { row: byRel.get(en), how: 'form' };
+    for (const c of baseCandidates(en)) if (byHead.has(c)) return { row: byHead.get(c), how: 'form' };
+    for (let k = 2; k <= en.length - 2; k += 1) {
+      const a = en.slice(0, k);
+      const b = en.slice(k);
+      if (byHead.has(a) && byHead.has(b)) return { row: byHead.get(a), how: 'form' };
+    }
+    return null;
+  };
+  const outsideWords = [];
+  for (const w of game.words) {
+    const en = w.en.toLowerCase();
+    const found = findRow(en);
+    if (found) found.row.hits.push({ ...w, form: found.how ? w.en : '' });
+    else outsideWords.push(w);
+  }
+  for (const r of rows) {
+    const sets = [...new Set(r.hits.map((h) => h.set))].sort();
+    r.sets = sets;
+    r.forms = [...new Set(r.hits.map((h) => h.form).filter(Boolean))];
+    r.ko = [...new Set(r.hits.map((h) => h.ko.trim()).filter(Boolean))].join(', ');
+    r.hasImage = r.variants.some((v) => game.hasImage(v)) || r.hits.some((h) => game.hasImage(h.en));
+    r.letter = r.head.charAt(0).toUpperCase();
+    r.b34 = sets.some((s) => bandOf(s) === '34');
+    r.b56 = sets.some((s) => bandOf(s) === '56');
+    r.text = `${r.head} ${r.rel} ${r.forms.join(' ')} ${r.ko}`.toLowerCase();
+    delete r.hits;
+  }
+  const outside = outsideWords
     .map((w) => ({ en: w.en, ko: w.ko, set: w.set, hasImage: game.hasImage(w.en), band: bandOf(w.set), text: `${w.en} ${w.ko}`.toLowerCase() }));
   const assigned = rows.filter((r) => r.sets.length).length;
   return {
     rows,
     outside,
+    gameTotal: game.words.length,
     summary: { total: rows.length, assigned, image: rows.filter((r) => r.hasImage).length, unassigned: rows.length - assigned },
   };
 }
@@ -167,7 +204,7 @@ function pickCell(r, requestOn, requested) {
 }
 
 function tableRow(r, d) {
-  return html`<tr data-i="${r.i}"><td class="wt-n">${r.n}</td><td class="wt-en"><span lang="en" class="wt-head">${r.head}</span>${r.rel ? html`<small lang="en" class="wt-rel">(${r.rel})</small>` : ''}</td><td class="wt-set">${setTags(r.sets)}</td><td class="wt-ko">${r.ko}</td><td class="wt-img">${imageTag(r.hasImage)}</td>${d.requestOn ? html`<td class="wt-pick">${pickCell(r, true, d.requested)}</td>` : ''}</tr>`;
+  return html`<tr data-i="${r.i}"><td class="wt-n">${r.n}</td><td class="wt-en"><span lang="en" class="wt-head">${r.head}</span>${r.rel ? html`<small lang="en" class="wt-rel">(${r.rel})</small>` : ''}</td><td class="wt-set">${setTags(r.sets)}</td><td class="wt-ko">${r.forms.length ? html`<small class="wt-form">게임: <span lang="en">${r.forms.join(', ')}</span></small> ` : ''}${r.ko}</td><td class="wt-img">${imageTag(r.hasImage)}</td>${d.requestOn ? html`<td class="wt-pick">${pickCell(r, true, d.requested)}</td>` : ''}</tr>`;
 }
 
 function outsideItem(w, idx) {
@@ -347,7 +384,7 @@ export function mount(root, d, ctx) {
   // 교육과정 철자(소문자) → 줄, 게임에 있는 영어(소문자)
   const byVariant = new Map();
   rows.forEach((r) => r.variants.forEach((v) => { if (!byVariant.has(v)) byVariant.set(v, r); }));
-  const inGame = new Set([...rows.filter((r) => r.sets.length).flatMap((r) => r.variants), ...d.outside.map((w) => w.en.toLowerCase())]);
+  const inGame = new Set([...rows.filter((r) => r.sets.length).flatMap((r) => [...r.variants, ...r.forms.map((f) => f.toLowerCase())]), ...d.outside.map((w) => w.en.toLowerCase())]);
 
   // ---------- 거르기 ----------
   function rowVisible(r) {

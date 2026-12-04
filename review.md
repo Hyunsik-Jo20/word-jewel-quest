@@ -1,3 +1,10 @@
+## 2026-12-04 추가 수정 — 파생형·복합어 연결 (main의 5·6학년 80개 병합 뒤)
+
+- 원인: 단어 목록이 표제어와 **똑같은 단어만** 연결해서 teacher·farmer·sunny·camping·bedroom 같은 파생형·복합어가 '목록 밖'으로 빠졌고, 처음 숫자(배정 67·그림 57)는 5·6학년 80개(PR 4) 병합 전 기준이었음.
+- 고침: `js/screens/words.js` `joinWords`가 ① 표제어 ② 괄호 안 관련형 ③ 파생형(-s/-es/-er/-ist/-ing/-y, 겹자음) ④ 두 표제어 복합어(앞 단어 줄) 순서로 연결하고, 표의 뜻 칸에 "게임: teacher"처럼 표시.
+- 결과(main 병합 후): 게임 단어 160개 중 153개가 799개 목록의 145줄에 연결(배정 145줄, 그림 있음 135줄, 미배정 654줄). 목록 밖 7개: eraser, ruler, turtle, leaf, kite, ride, rice(799개 `*` 목록에 없음).
+- 확인: node 단위 계산, Playwright 화면 확인(콘솔 오류 0).
+
 # review.md — Fun English 웹 UI 골격
 
 ## 2026-12-04 단어 목록·단어 요청 Review
