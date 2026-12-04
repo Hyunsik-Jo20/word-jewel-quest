@@ -189,13 +189,19 @@ window.LISTEN_SIMILAR = {
 // 소리가 똑같은 단어 짝 (spec 17.4). 듣고 쓰기 영어 뭉치는 답과 짝인 단어를 오답으로 넣지 않는다(listen/pick.js).
 // - 위 목록뿐 아니라 다른 학기 단어에서 오는 오답도 막는다. 예: 5-2 right 문제에 3-1 write가 나오지 않게.
 // - 스피드 퀴즈도 이 짝을 한 문제의 보기(함정·같은 학기 오답)에 함께 넣지 않는다(speed/quiz.js가 ctx.soundalike로 받음).
+// - 계획 단어까지 합친 학기 단어(js/lib/words.js, spec 18장)에서는 듣고 쓰기가 이 짝을 동시에 떨어지는 두 뭉치의 정답으로 함께 내지 않고,
+//   카드 뒤집기는 한 판에 함께 뽑지 않는다(같은 소리의 소리 카드 두 장이 나오지 않게).
 // - 짝을 더하려면 ['영어', '영어'] 한 줄을 더하세요(소문자 영어).
 window.LISTEN_SOUNDALIKE = [
   ['right', 'write'],
   ['road', 'rode'],
   ['sea', 'see'],
   ['nose', 'knows'],
-  ['eye', 'i']
+  ['eye', 'i'],
+  // 계획 단어 합치기(spec 18장): 둘 다 학기 단어(게임 단어 + 계획 단어 805개) 안에 있는 짝
+  ['two', 'too'], ['for', 'four'], ['by', 'buy'], ['no', 'know'], ['be', 'bee'],
+  ['son', 'sun'], ['meet', 'meat'], ['wear', 'where'], ['red', 'read'], ['wait', 'weight'],
+  ['close', 'clothes']  // Review 2026-12-04 추가: 3-1 close·4-2 clothes, 빨리 말하면 거의 같게 들림
 ];
 
 // 한 문제에 함께 내지 않는 헷갈리는 짝 (spec 17.4·부록 D). 스피드 퀴즈만 쓴다(speed/speed.js가 ctx.confusable로 넘김).
@@ -220,5 +226,25 @@ window.WORD_CONFUSABLE = [
   // 6-2
   ['beach', 'sea'], ['trip', 'camping'], ['camping', 'mountain'], ['movie', 'ticket'], ['movie', 'camera'],
   ['big', 'tall'], ['big', 'long'], ['tall', 'long'], ['big', 'heavy'], ['small', 'light'],
-  ['small', 'young']    // Build 추가: young 그림(아기)이 '작은'으로도 보임
+  ['small', 'young'],   // Build 추가: young 그림(아기)이 '작은'으로도 보임
+  // 계획 단어 합치기 (Review 2026-12-04, spec 18장): 같은 학기 안에서 뜻이 거의 같아 둘 다 정답처럼 보이는 짝.
+  // 뜻 글자가 달라 sameMeaning으로는 걸리지 않는 것만 모았다(예: 바위·돌, 나라·국가).
+  // 3-1
+  ['book', 'textbook'], ['talk', 'speak'], ['talk', 'say'], ['okay', 'fine'], ['okay', 'good'], ['it', 'the'],
+  // 3-2
+  ['clock', 'watch'], ['he', 'man'], ['marry', 'wedding'], ['baby', 'child'], ['baby', 'kid'], ['room', 'bedroom'],
+  ['lady', 'woman'], ['gentleman', 'man'],
+  // 4-1
+  ['rock', 'stone'], ['sing', 'song'], ['race', 'track'], ['earth', 'land'], ['earth', 'ground'],
+  // 4-2
+  ['hat', 'cap'], ['meat', 'beef'], ['money', 'cash'], ['coat', 'jacket'],
+  // 5-1
+  ['homework', 'project'], ['test', 'quiz'], ['job', 'work'], ['know', 'understand'],
+  // 5-2
+  ['country', 'nation'], ['center', 'middle'], ['above', 'over'], ['below', 'bottom'], ['inside', 'into'],
+  ['ahead', 'front'], ['beside', 'side'], ['across', 'cross'], ['mail', 'letter'], ['people', 'human'],
+  // 6-1
+  ['head', 'hair'], ['hand', 'finger'], ['lip', 'mouth'], ['hot', 'heat'], ['cool', 'cold'], ['power', 'energy'],
+  // 6-2
+  ['trip', 'travel'], ['idea', 'think'], ['memory', 'remember'], ['fact', 'true'], ['double', 'twice'], ['just', 'only']
 ];

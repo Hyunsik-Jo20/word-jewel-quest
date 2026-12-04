@@ -31,6 +31,15 @@
             <div class="dashboard-side-col">
                 <!-- Mission, Timer & Score HUD -->
                 <div class="mission-card">
+                    <!-- 코스 상자: 기본 단계(1~50) 또는 학기 단어 코스(3-1~6-2, 판마다 10단계를 새로 뽑음, 저장 안 함). config.js GAME_WORDS "game"이면 숨김 -->
+                    <div id="course-select-box" class="mission-select-box course-select-box">
+                        <label for="course-select">📚 코스 선택:</label>
+                        <div class="course-row">
+                            <select id="course-select"><option value="">기본 단계 (1~50)</option></select>
+                            <button id="btn-course-reroll" class="btn btn-secondary btn-course-reroll" type="button" hidden>🔀 다른 단어로</button>
+                        </div>
+                        <p id="course-note" class="course-note" role="status" aria-live="polite"></p>
+                    </div>
                     <div class="mission-select-box">
                         <label for="mission-select">🎯 미션 선택:</label>
                         <select id="mission-select"></select>
@@ -346,8 +355,10 @@
     <!-- 설정(기록 서버 주소)과 기록 보내기: 포털·카드 뒤집기와 함께 쓴다 -->
     <script src="../config.js"></script>
     <script src="../js/lib/records.js"></script>
-    <!-- 학기별 단어와 공통 단어 한 겹: 31~50단계 뜻(예: '미술 🖼️')을 찾는 데 쓴다. 둘 중 하나가 없어도 게임은 그대로 동작한다 -->
+    <!-- 학기별 단어·교육과정 계획 단어와 공통 단어 한 겹: 31~50단계 뜻(예: '미술 🖼️')과 학기 단어 코스(코스 상자)에 쓴다.
+         하나라도 없으면 학기 코스만 빠지고 기본 단계는 그대로 동작한다 -->
     <script src="../memory/words.js"></script>
+    <script src="../data/word-plan-2022.js"></script>
     <script src="../js/lib/words.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/levels.js"></script>

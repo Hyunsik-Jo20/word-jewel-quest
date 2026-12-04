@@ -230,6 +230,12 @@ a{color:inherit}
 .card.en .front,.card.ko .front{font-size:max(11px, calc(var(--cw) * var(--fs,.3)));padding:6% 4%}
 .card.en .front span{-webkit-hyphens:auto;hyphens:auto;overflow-wrap:anywhere}
 .card.ko .front span{word-break:keep-all;overflow-wrap:anywhere}
+/* 아주 긴 뜻(13자 이상, 원본 관리자가 고친 뜻 20자까지): 위 색 띠(8px) 아래에서 줄 간격·안쪽 여백을 줄여
+   360px 5단계 카드(약 48×60px)에도 다섯 줄까지 들어가게. 17자 이상은 작은 카드(폭 55px 미만)에서만 10px,
+   큰 카드에서는 다른 한글 카드처럼 카드 폭 비례(Review 2026-12-04: 전에는 큰 카드에서도 11px에 묶였다) */
+.card.ko .front.long{line-height:1.02;padding:8px 3% 0}
+.card.ko .front.long span{word-break:break-all}
+.card.ko .front.xlong{font-size:max(clamp(10px, calc((var(--cw) - 54px) * 100), 11px), calc(var(--cw) * var(--fs,.3)))}
 .card.gone{opacity:0;transform:scale(.5);pointer-events:none}
 .card.star{--c:var(--yellow);--fg:var(--ink)}
 .card.star .back .emo{font-size:calc(var(--cw) * .42)}
@@ -274,6 +280,11 @@ a{color:inherit}
 .witem .wt{display:inline-flex;align-items:center;gap:3px;margin-top:4px;padding:1px 8px;border:2px solid var(--ink);border-radius:999px;background:var(--green);font-size:12px;font-weight:700;word-break:break-all}
 .witem .wt .i{width:13px;height:13px;stroke-width:3.5}
 .witem .wt.miss{background:var(--paper-3);border-style:dashed}
+/* 단어·그림 보기의 소리 카드 단어(그림이 없는 단어, spec 18장): 하늘색 동그라미 + 스피커, "소리 카드" 꼬리표 */
+.witem .wp .snd-ico{width:52px;height:52px;stroke-width:2.2;color:var(--ink)}
+.witem .wp.snd{border-radius:50%;background:var(--snd-bg,#e0f0fe)}
+.witem .wt.snd{background:var(--snd-bg,#e0f0fe)}
+.wgrid .wsep{grid-column:1/-1;margin:6px 0 0;font-weight:700;font-size:16px;color:var(--ink-2);text-align:left}
 
 @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 @keyframes flip{50%{transform:scaleX(0)}}
@@ -419,7 +430,7 @@ a{color:inherit}
   <div class="page">
     <div class="head">
       <h2 class="h-xl">어느 학기를 할까?</h2>
-      <p class="wordpack"><span class="dot">20 WORDS</span>학기마다 단어 20개</p>
+      <p class="wordpack" id="sem-pack"><span class="dot" id="sem-pack-dot">20 WORDS</span><span id="sem-pack-text">학기마다 단어 20개</span></p>
     </div>
     <p class="lead" id="hello"></p>
     <div id="band-tabs" class="bandtabs" role="group" aria-label="학년 고르기" hidden></div>
@@ -505,6 +516,8 @@ a{color:inherit}
 <script src="../js/lib/records.js"></script>
 <script src="words.js"></script>
 <script src="../listen/images.js"></script>
+<script src="../listen/similar.js"></script>
+<script src="../data/word-plan-2022.js"></script>
 <script src="../js/lib/words.js"></script>
 <script>
 (function () {
@@ -539,6 +552,9 @@ const EXTS = ['png','jpg','jpeg','webp','gif'];
 // 소리 카드 (spec 17.11, 17.11-1): 그림이 없는 단어는 모두 분홍(그림) 자리에 🔊 소리 카드.
 // 그림이 있는 단어도 아래 레벨에서는 이만큼을 무작위로 골라 그림 대신 소리 카드로 낸다(난이도). 적지 않은 레벨은 0
 const PIC_SOUND = { 4:2, 5:3 };
+// 계획 단어가 든 학기(spec 18장, docs/plans/spec-plan-words-games.md 3.1, 결정 2): 한 판의 소리 카드(그림 없는 단어) 수.
+// 짝 수의 절반(내림), 최소 1. 나머지는 그림 단어로 채운다. 이때는 위 PIC_SOUND(그림 단어를 소리 카드로)를 쓰지 않는다
+const PLAN_SOUND = { 1:1, 2:1, 3:2, 4:2, 5:4 };
 const VOICE_WAIT = 500; // 음성 목록이 늦게 오는 브라우저: 판을 시작할 때 이만큼(ms)만 기다림
 const TIP_MSG = '🔊 소리 카드가 있어요. 이어폰을 쓰면 좋아요';
 const TIP_SEC = 5; // 이어폰 안내를 판 시작(START) 뒤 더 보여 주는 시간(초)
@@ -567,7 +583,18 @@ const bandOfKey = key => (setOf(key) || {}).band || st.band;
 const bandName = band => String(band).replace('-', '·') + '학년';   // '3-4' → '3·4학년'
 // 다시 그린 단추 무리에서 눌린(aria-pressed="true") 단추에 키보드 초점을 돌려준다
 function focusPressed(sel) { const b = document.querySelector(sel + '[aria-pressed="true"]'); if (b) b.focus({ preventScroll:true }); }
-function wordsOf(sem) { return FW ? FW.list(sem).map(w => ({ en:w.en, ko:w.ko, emoji:w.emoji })) : []; }
+function wordsOf(sem) { return FW ? FW.list(sem).map(w => ({ en:w.en, ko:w.ko, emoji:w.emoji, origin:w.origin })) : []; }
+// 계획 단어(data/word-plan-2022.js)를 합쳤는가. config.js GAME_WORDS "game"이거나 계획 파일을 못 불러왔으면 false(예전과 같은 화면·판)
+const planOn = () => !!(FW && typeof FW.status === 'function' && FW.status().planWords > 0);
+const hasPlanWords = list => list.some(w => w.origin === 'plan');
+// 소리가 똑같은 짝(listen/similar.js LISTEN_SOUNDALIKE: two–too 등). 한 판에 함께 뽑지 않는다(같은 소리의 소리 카드 두 장이 되지 않게)
+function soundalike(a, b) {
+  const pairs = Array.isArray(window.LISTEN_SOUNDALIKE) ? window.LISTEN_SOUNDALIKE : [];
+  return pairs.some(p => Array.isArray(p) && ((p[0] === a && p[1] === b) || (p[0] === b && p[1] === a)));
+}
+// 한 판에 함께 내지 않는 두 단어: 같은 단어, 뜻이 겹침(look·see, 한글 카드 두 장이 같은 글자가 되지 않게), 소리가 같은 짝
+const sameKo = (a, b) => !!(FW && typeof FW.sameMeaning === 'function' && FW.sameMeaning(a.ko, b.ko));
+const clashWords = (a, b) => a.en === b.en || sameKo(a, b) || soundalike(a.en, b.en);
 // 그림 있음 판단은 한 겹의 hasImage 하나로(기본 그림 목록 listen/images.js + 선생님 그림). 한 겹이 없으면 예전처럼 모든 단어의 그림 파일을 찾아본다
 const HAS_IMG_FN = !!(FW && typeof FW.hasImage === 'function');
 const hasImg = en => !HAS_IMG_FN || FW.hasImage(en);
@@ -882,6 +909,10 @@ $('#practice-tag').hidden = !PRACTICE;
 function renderSem() {
   $('#hello').textContent = studentLabel(st.nick) + ' 친구, 레벨 1부터 차례대로 깨 보세요!';
   if (!FW || !FW.bands().includes(st.band)) st.band = myBand();
+  // 머리글: 계획 단어를 합쳤으면 "학기 단어 약 100개"(학기마다 88~114개), 아니면 예전처럼 "학기마다 단어 20개"
+  const plan = planOn();
+  $('#sem-pack-dot').textContent = plan ? '~100 WORDS' : '20 WORDS';
+  $('#sem-pack-text').textContent = plan ? '학기 단어 약 100개' : '학기마다 단어 20개';
   renderBands();
   const box = $('#sem-list'); box.innerHTML = '';
   bandSets(st.band).forEach(set => {
@@ -890,13 +921,13 @@ function renderSem() {
     const b = el('button', 'cart t-' + set.color); b.type = 'button';
     const label = el('span', 'cart__label');
     label.append(el('span', 'cart__en', 'SEMESTER'), el('span', 'cart__name', s),
-                 el('span', 'cart__ko', set.grade + '학년 ' + set.term + '학기'));
+                 el('span', 'cart__ko', set.grade + '학년 ' + set.term + '학기' + (plan ? ' · 단어 ' + set.count + '개' : '')));
     const meta = el('span', 'cart__meta');
     const next = el('span', 'skill' + (done ? ' skill--done' : ''), done ? '완료! 연습하기' : '레벨 ' + (p.cleared + 1) + ' 도전');
     meta.append(starsNode(p.cleared), next);
     b.append(el('span', 'cart__ridge'), label, meta);
     if (done) { const c = el('span', 'cart__check'); c.appendChild(icon('i-check')); b.appendChild(c); }
-    b.setAttribute('aria-label', s + ' 학기, ' + (done ? '모든 레벨 완료' : '레벨 ' + (p.cleared + 1) + ' 도전'));
+    b.setAttribute('aria-label', s + ' 학기' + (plan ? ', 단어 ' + set.count + '개' : '') + ', ' + (done ? '모든 레벨 완료' : '레벨 ' + (p.cleared + 1) + ' 도전'));
     b.onclick = () => enterSem(s);
     box.appendChild(b);
   });
@@ -964,27 +995,46 @@ function renderLevels() {
 }
 $('#back-sem').addEventListener('click', () => { startSeq++; renderSem(); show('s-sem'); });
 
+let wordListSeq = 0;
 async function showWordList(sem) {
   sem = defaultSem(sem);   // 학기를 아직 안 골랐으면 추천 학기. 칩은 지금 묶음의 학기만
+  const seq = ++wordListSeq;
   const list = wordsOf(sem);
-  await Promise.all(list.map(w => resolveImg(w.en)));
+  await Promise.all(list.map(w => resolveImg(w.en)));   // 그림 목록에 있는 단어만 파일을 찾는다
+  if (seq !== wordListSeq) return;                       // 그 사이 다른 학기 칩을 눌렀으면 늦은 쪽은 버린다
   const grid = el('div', 'wgrid');
-  list.forEach(w => grid.appendChild(wordItem(w, true)));
+  const plan = hasPlanWords(list);
+  let msg = '카드를 누르면 발음을 들을 수 있어요. 그림 파일이 없는 단어는 임시 그림으로 보여요.';
+  if (plan) {
+    // 계획 단어 포함(spec 18장): 그림 단어 먼저, 그다음 그림 없는 단어(🔊 소리 카드)
+    const pics = list.filter(w => hasImg(w.en)), snds = list.filter(w => !hasImg(w.en));
+    pics.forEach(w => grid.appendChild(wordItem(w, true)));
+    if (snds.length) grid.appendChild(el('p', 'wsep', '🔊 소리 카드 단어 ' + snds.length + '개'));
+    snds.forEach(w => grid.appendChild(wordItem(w, 'sound')));
+    msg = '카드를 누르면 발음을 들을 수 있어요. 그림 단어 ' + pics.length + '개 다음에 그림이 없는 단어가 나와요. 그림이 없는 단어는 🔊 소리 카드(듣고 짝 찾기)로 나와요. 소리 카드를 끄거나 영어 음성이 없으면 게임 단어 20개로만 판을 만들어요.';
+  } else list.forEach(w => grid.appendChild(wordItem(w, true)));
   const tabs = el('div', 'tabs');
   bandSets(bandOfKey(sem)).forEach(({ key:s }) => { const b = el('button', 'fchip', s); b.type = 'button'; b.setAttribute('aria-pressed', String(s === sem)); b.onclick = () => showWordList(s); tabs.appendChild(b); });
   openModal('WORDS.EXE', [
     tabs,
     el('h3', null, sem + ' 단어 ' + list.length + '개'),
-    el('p', 'msg', '카드를 누르면 발음을 들을 수 있어요. 그림 파일이 없는 단어는 임시 그림으로 보여요.'),
+    el('p', 'msg', msg),
     grid,
     acts(btn('닫기', '', closeModal, 'i-x'))
   ]);
 }
+// showFile: true → 그림 파일 꼬리표, 'sound' → 소리 카드 단어(🔊 + "소리 카드" 꼬리표), false → 꼬리표 없음(시간 끝 '못 찾은 단어')
 function wordItem(w, showFile) {
   const it = el('button', 'witem'); it.type = 'button';
-  const p = el('span', 'wp'); p.appendChild(picNode(w));
+  const snd = showFile === 'sound' || (!imgCache[w.en] && !w.emoji);   // 그림·이모지가 모두 없으면(계획 단어) '?' 대신 🔊
+  const p = el('span', 'wp' + (snd ? ' snd' : ''));
+  p.appendChild(snd ? icon('i-speaker', 'snd-ico') : picNode(w));
   it.append(p, el('span', 'we', w.en), el('span', 'wk', w.ko));
-  if (showFile) {
+  if (showFile === 'sound') {
+    const tag = el('span', 'wt snd'); tag.appendChild(icon('i-speaker')); tag.appendChild(el('span', null, '소리 카드'));
+    it.appendChild(tag);
+  } else if (showFile) {
+    // 계획 단어가 든 학기는 그림 단어만 이 꼬리표: "○○.png 없음"은 그림 목록에 있는데 파일이 없을 때만
     const tag = el('span', 'wt' + (imgCache[w.en] ? '' : ' miss'));
     if (imgCache[w.en]) { tag.appendChild(icon('i-check')); tag.appendChild(el('span', null, '그림 파일')); }
     else tag.appendChild(el('span', null, w.en + '.png 없음'));
@@ -1049,6 +1099,24 @@ function soundWords(words, level) {
   const pics = shuffle(words.filter(w => hasImg(w.en))).slice(0, PIC_SOUND[level] || 0);
   return new Set(words.filter(w => !hasImg(w.en)).concat(pics).map(w => w.en));
 }
+// 계획 단어가 든 학기의 한 판(소리 카드를 쓸 수 있을 때): 그림 없는 단어(기본 read·write 등 + 계획 단어)에서 PLAN_SOUND[레벨]개를
+// 먼저 뽑고(모두 소리 카드), 나머지는 그림 단어에서 뽑는다. 한쪽이 모자라면 다른 쪽으로 채운다.
+// 뜻이 겹치는 단어·소리가 같은 짝은 한 판에 함께 뽑지 않는다(clashWords)
+function pickPlanRound(all, level) {
+  const n = Math.min(LEVELS[level].n, all.length), want = Math.min(n, PLAN_SOUND[level] || 0);
+  const noPic = shuffle(all.filter(w => !hasImg(w.en))), pic = shuffle(all.filter(w => hasImg(w.en)));
+  const out = [];
+  const take = (src, upto) => {
+    for (const w of src) {
+      if (out.length >= upto) break;
+      if (!out.includes(w) && out.every(x => !clashWords(x, w))) out.push(w);
+    }
+  };
+  take(noPic, want);   // 소리 카드
+  take(pic, n);        // 그림 카드
+  take(noPic, n);      // 그림 단어가 모자라면 그림 없는 단어(소리 카드)로
+  return out;
+}
 // 이어폰 안내: 학생(nick, 없으면 이 기기)마다 하루(한국 날짜) 한 번. 보여 줄 차례면 오늘 날짜를 적고 true
 function tipDue() {
   const d = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
@@ -1065,16 +1133,35 @@ async function startGame(level) {
   const seq = ++startSeq;
   const cfg = LEVELS[level];
   st.level = level;
-  st.words = shuffle(wordsOf(st.sem)).slice(0, cfg.n);
-  // 소리 카드: START(학기·레벨·다음 레벨·다시하기)를 누른 그 동작 안에서(await 앞) 빈 음성으로 iOS 음성을 깨우고,
-  // 이 판에 소리 카드 후보가 있을 때만 영어 음성이 있는지 본다(목록이 늦으면 VOICE_WAIT만 기다림).
-  // 음성이 없거나 소리 카드를 끄면 그림 없는 단어는 이모지, 그림 있는 단어는 그림 카드
+  const all = wordsOf(st.sem);
   let sound = new Set();
-  if (soundWanted()) {
-    wakeSpeech();
-    const cand = (PIC_SOUND[level] || 0) > 0 || st.words.some(w => !hasImg(w.en));
-    if (cand && await voiceReady(VOICE_WAIT)) sound = soundWords(st.words, level);
-    if (seq !== startSeq) return;
+  if (hasPlanWords(all)) {
+    // 계획 단어가 든 학기(spec 18장): START → 빈 음성으로 iOS 음성 깨우기(await 앞) → 영어 음성 확인(VOICE_WAIT) → 그 결과를 보고 단어를 뽑는다.
+    // 소리 카드를 쓸 수 있으면 소리 카드 PLAN_SOUND[레벨]장 + 그림 카드. 소리 카드를 끄거나 음성이 없으면 계획 단어는 빼고
+    // (이모지가 없어 '?' 카드가 되므로) 기본 단어만으로 예전(PR 8 소리 없는 판)과 같은 판을 만든다
+    let voiceOk = false;
+    if (soundWanted()) {
+      wakeSpeech();
+      voiceOk = await voiceReady(VOICE_WAIT);
+      if (seq !== startSeq) return;
+    }
+    if (voiceOk) {
+      st.words = pickPlanRound(all, level);
+      sound = new Set(st.words.filter(w => !hasImg(w.en)).map(w => w.en));
+    } else {
+      st.words = shuffle(all.filter(w => w.origin !== 'plan')).slice(0, cfg.n);
+    }
+  } else {
+    st.words = shuffle(all).slice(0, cfg.n);
+    // 소리 카드: START(학기·레벨·다음 레벨·다시하기)를 누른 그 동작 안에서(await 앞) 빈 음성으로 iOS 음성을 깨우고,
+    // 이 판에 소리 카드 후보가 있을 때만 영어 음성이 있는지 본다(목록이 늦으면 VOICE_WAIT만 기다림).
+    // 음성이 없거나 소리 카드를 끄면 그림 없는 단어는 이모지, 그림 있는 단어는 그림 카드
+    if (soundWanted()) {
+      wakeSpeech();
+      const cand = (PIC_SOUND[level] || 0) > 0 || st.words.some(w => !hasImg(w.en));
+      if (cand && await voiceReady(VOICE_WAIT)) sound = soundWords(st.words, level);
+      if (seq !== startSeq) return;
+    }
   }
   st.sound = sound;
   // 그림 파일은 판의 모든 단어를 미리 찾는다(그림 없는 단어는 요청하지 않음). 소리 카드가 된 그림 단어도 시간 끝 '못 찾은 단어' 목록에서 그림으로 보인다
@@ -1156,12 +1243,25 @@ function makeCard(w, type) {
   else if (type === 'ko') back.appendChild(el('span', 'kb', '가'));
   else back.appendChild(icon('i-picture'));
   if (type === 'en') { front.appendChild(el('span', null, w.en)); front.style.setProperty('--fs', Math.min(.28, 1.3 / w.en.length)); front.lang = 'en'; }
-  else if (type === 'ko') { front.appendChild(el('span', null, w.ko)); front.style.setProperty('--fs', Math.min(.28, .8 / w.ko.length)); }
+  else if (type === 'ko') { front.appendChild(el('span', null, w.ko)); front.style.setProperty('--fs', koFontScale(w.ko)); if (w.ko.length > 12) front.classList.add('long'); if (w.ko.length > 16) front.classList.add('xlong'); }
   else if (snd) front.appendChild(icon('i-speaker', 'snd-ico'));
   else front.appendChild(picNode(w));
   inner.append(back, front); b.appendChild(inner);
   b.addEventListener('click', () => onCard(b));
   return b;
+}
+// 한글 카드 글자 크기(카드 폭에 대한 비율). 7자까지는 예전처럼 한 줄. 8자 넘는 뜻(계획 뜻, 원본 관리자가 고친 뜻 20자까지)은
+// 빈칸에서 두 줄로 나눠 긴 줄의 글자 수로 정한다(빈칸이 없으면 반으로. 카드 안에서는 overflow-wrap으로 줄이 바뀐다)
+function koFontScale(ko) {
+  const len = ko.length;
+  if (len <= 7) return Math.min(.28, .8 / len);
+  const parts = ko.split(/\s+/).filter(Boolean);
+  let line = Math.ceil(len / 2);
+  if (parts.length > 1) {
+    line = len;
+    for (let i = 1; i < parts.length; i++) line = Math.min(line, Math.max(parts.slice(0, i).join(' ').length, parts.slice(i).join(' ').length));
+  }
+  return Math.min(.28, .8 / Math.max(line, 4));
 }
 function makeStarCard() {
   const b = el('button', 'card star'); b.type = 'button'; b.dataset.type = 'star';
@@ -1343,8 +1443,8 @@ window.addEventListener('online', flushPending);
 updateSoundBtns();
 const startNick = getNick();
 if (!startNick) show('s-noauth');
-// 단어 한 겹이 준비된 뒤(선생님 추가 단어까지 합친 뒤) 학기 카드·단어 목록을 만든다
-Promise.resolve(FW && FW.ready()).catch(() => {}).then(() => {
+// 단어 한 겹이 준비된 뒤(계획 단어까지 합친 뒤, 최대 약 3초) 학기 카드·단어 목록을 만든다
+Promise.resolve(FW && FW.ready({ plan:true })).catch(() => {}).then(() => {
   if (startNick) enter(startNick);
   if (!allKeys().length) toast(FW ? 'words.js 파일을 찾을 수 없어요' : '단어 파일(js/lib/words.js)을 찾을 수 없어요', 5000);
 });

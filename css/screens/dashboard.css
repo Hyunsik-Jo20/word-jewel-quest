@@ -186,6 +186,11 @@ td.tbl__empty{padding:28px 12px;text-align:center;color:var(--ink-2);white-space
 .cells--many i{height:13px;border-radius:4px}
 .cells--many i.on{background:var(--night)}
 .cells--listen i.on{background:var(--cobalt)}
+/* 보석 학기 코스 줄: 10칸 + '7/10 · 12판' */
+.semlist--course li{grid-template-columns:52px minmax(0,1fr) 6.8em}
+.semlist--course b{white-space:nowrap}
+.cells--course{grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
+.cells--course i.on{background:var(--night)}
 .cells--speed i.on{background:var(--red)}
 .jewel-prog{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
 .jewel-prog b{font-family:var(--f-dot);white-space:nowrap}

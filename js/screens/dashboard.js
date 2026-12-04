@@ -238,6 +238,8 @@ function recordWhat(r) {
     const n = missedCount(r);
     return `${r.sem} · ${r.level}단계 · ${r.moves}문제${n ? ` · 틀린 단어 ${n}개` : ''}`;
   }
+  // 보석 학기 코스(sem 있음): '5-1 학기 코스 3단계 · ABOUT'. 기본 코스: '미션 31 · ART'(예전 그대로)
+  if (r.sem) return `${r.sem} 학기 코스 ${r.level}단계${r.words ? ` · ${r.words.replace(/&/g, ' & ')}` : ''}`;
   return `미션 ${r.level}${r.words ? ` · ${r.words.replace(/&/g, ' & ')}` : ''}`;
 }
 
@@ -268,6 +270,10 @@ function detailMarkup(det, nowMs) {
           </ul>
           <p class="prog__title"><i class="sw c-jewel" aria-hidden="true"></i>보석 게임 <small>가장 높이 깬 미션</small></p>
           <div class="jewel-prog">${cells(det.jewel.total, det.jewel.best, `${det.jewel.total}개 미션 중 ${det.jewel.best}번째까지 깸`, ' cells--many')}<b class="num">${det.jewel.best} / ${det.jewel.total}</b></div>
+          ${det.jewelCourse.length ? html`<p class="prog__title"><i class="sw c-jewel" aria-hidden="true"></i>보석 학기 코스 <small>학기별로 깬 단계 (${det.jewelCourseLevels}단계) · 판 수</small></p>
+          <ul class="semlist semlist--course">
+            ${det.jewelCourse.map((m) => html`<li><span class="prog-tag">${m.sem}</span>${cells(det.jewelCourseLevels, m.cleared, `보석 ${m.sem} 학기 코스 ${det.jewelCourseLevels}단계 중 ${m.cleared}단계 깸, ${m.plays}판`, ' cells--course')}<b class="num">${m.cleared}/${det.jewelCourseLevels} · ${m.plays}판</b></li>`)}
+          </ul>` : ''}
           <p class="prog__title"><i class="sw c-listen" aria-hidden="true"></i>듣고 쓰기 <small>학기별로 깬 단계 (5단계)</small></p>
           <ul class="semlist">
             ${det.listen.map((m) => html`<li><span class="prog-tag">${m.sem}</span>${cells(5, m.cleared, `듣고 쓰기 ${m.sem} 학기 5단계 중 ${m.cleared}단계 깸`, ' cells--listen')}<b class="num">${m.cleared}/5</b></li>`)}

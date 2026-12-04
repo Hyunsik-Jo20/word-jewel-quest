@@ -8,7 +8,10 @@
 // - 원본 관리자(받은 요청 보기와 같은 조건)는 학기 태그를 눌러 계획 학기·뜻을 고친다(원본 서버 시트 '배정' 탭). 편집 칸은 하나를 다시 쓴다.
 // - 게임 단어: window.FunEngWords(공통 단어 한 겹)가 있으면 sets()/list(key)/hasImage(en)을, 없으면 이 화면에서만
 //   memory/words.js·listen/images.js를 불러와 window.WORDS·window.LISTEN_IMAGES로 계산한다.
-// - 게임에 없는 단어를 고르거나 목록에 없는 단어를 직접 적어 원본 관리자에게 요청한다(단어만. 그림은 원본 관리자가 만든다).
+// - 계획 학기 단어도 게임 4종에 나온다(config.js GAME_WORDS "plan", js/lib/words.js가 게임 페이지에서만 합침. 이 화면은 합치지 않아
+//   표·숫자는 게임 단어 160개 기준 그대로다). 게임에 넣지 않는 계획 단어(R1·R3·R4·R5)에는 FunEngWords.planRule로 "게임 제외 (이유)"를 단다.
+//   그래서 게임 단어 160개는 "그림 단어(게임 기본)", 그 밖은 "그림 단어 아님"이라고 부른다(요청 칸 기준은 그대로: 게임 단어가 아닌 줄).
+// - 게임 단어가 아닌 단어를 고르거나 목록에 없는 단어를 직접 적어 원본 관리자에게 요청한다(단어만. 그림은 원본 관리자가 만든다).
 //   보내는 곳은 config.js의 WORD_REQUEST_URL(js/services/sheet/words.js). 비어 있으면 요청 막대를 숨긴다.
 // - 이 사이트의 기록 서버가 요청 서버와 같으면(원본 사이트) 위쪽에 "받은 요청 보기"를 둔다.
 // - 화면에 넣는 글자는 모두 html`` 태그 함수로 이스케이프한다. 799줄은 표 하나로 한 번에 그리고, 거르기는 줄의 hidden만 바꾼다.
@@ -32,12 +35,29 @@ const TABS = [
   { id: 'all', label: '전체' },
   { id: 'b34', label: '3·4학년', band: '34' },
   { id: 'b56', label: '5·6학년', band: '56' },
-  { id: 'none', label: '게임에 없음' },
+  { id: 'none', label: '그림 단어 아님' },
 ];
 const DONE_TEXT = '요청을 보냈어요. 원본 관리자가 모아서 그림과 함께 넣어요(반영되면 원본 사이트에 나타나요).';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const bandOf = (set) => (/^[34]-/.test(set) ? '34' : /^[56]-/.test(set) ? '56' : '');
+// 계획 학기 단어도 게임에 나오는가 (config.js GAME_WORDS: 없거나 "plan"이면 예, "game"이면 게임 단어 160개만)
+const planInGame = () => {
+  const c = (typeof window !== 'undefined' && window.FUNENG_CONFIG) || {};
+  return String(c.GAME_WORDS ?? '').trim().toLowerCase() !== 'game';
+};
+// 계획 단어를 게임에 넣지 않는 이유 (js/lib/words.js planRule의 R1·R3·R4·R5만. 'dup'은 이미 게임 단어라 표시하지 않음)
+const SKIP_REASON = {
+  format: { text: '글자 모양', title: '한 글자(a·I)나 하이픈·대문자가 든 단어는 게임에 넣지 않아요' },
+  plural: { text: '복수형이 게임 단어', title: '복수형(예: shoes)이 이미 게임 단어라서 원형은 게임에 넣지 않아요' },
+  'same-meaning': { text: '같은 학기 같은 뜻', title: '같은 학기 게임 단어와 뜻이 똑같아서 게임에 넣지 않아요' },
+  skip: { text: '제외 목록', title: '초등 게임에 맞지 않아 게임 제외 목록에 넣은 단어예요' },
+};
+function skipOf(r) {
+  const layer = window.FunEngWords;
+  if (!planInGame() || !r.plan || !layer || typeof layer.planRule !== 'function') return null;
+  try { return SKIP_REASON[layer.planRule(r.word, r.plan, r.koPlan)] || null; } catch { return null; }
+}
 
 // ---- 불러오기 ----
 
@@ -204,6 +224,7 @@ export function setPlan(r, def, fix) {
   r.b34 = r.sems.some((s) => bandOf(s) === '34');
   r.b56 = r.sems.some((s) => bandOf(s) === '56');
   r.text = `${r.head} ${r.rel} ${r.forms.join(' ')} ${r.ko} ${r.koPlan}`.toLowerCase();
+  r.skip = skipOf(r);
   return r;
 }
 
@@ -249,6 +270,7 @@ export async function load() {
     tab,
     sem,
     planFile: file.ok,
+    planInGame: planInGame(),
     remote: { ok: Boolean(remote && remote.ok), error: remote && !remote.ok ? String(remote.error || '') : '' },
     requestOn: Boolean(reqApi.requestUrl()),
     canSee: reqApi.canSeeRequests(),
@@ -259,10 +281,10 @@ export async function load() {
 
 // ---- 조각 ----
 
-// 학기 칸: 게임 학기(진한 태그) + 게임과 다른 계획 학기(연한 점선 + "계획") + 고친 값이면 "고침".
+// 학기 칸: 게임 학기(진한 태그) + 게임과 다른 계획 학기(연한 점선 + "계획") + 고친 값이면 "고침" + 게임에 넣지 않는 계획 단어면 "게임 제외 (이유)".
 // 원본 관리자에게는 칸 전체가 고치기 단추가 된다.
 function setCell(r, canEdit) {
-  const tags = html`${r.sets.map((s) => html`<span class="wset wset--${bandOf(s) || 'x'}">${s}</span>`)}${r.plan && !r.sets.includes(r.plan) ? html`<span class="wset wset--plan wset--p${bandOf(r.plan)}">${r.plan} <small>계획</small></span>` : ''}${!r.sets.length && !r.plan ? html`<span class="wset wset--none">미정</span>` : ''}${r.fixed ? html`<small class="wfix">고침</small>` : ''}`;
+  const tags = html`${r.sets.map((s) => html`<span class="wset wset--${bandOf(s) || 'x'}">${s}</span>`)}${r.plan && !r.sets.includes(r.plan) ? html`<span class="wset wset--plan wset--p${bandOf(r.plan)}">${r.plan} <small>계획</small></span>` : ''}${!r.sets.length && !r.plan ? html`<span class="wset wset--none">미정</span>` : ''}${r.fixed ? html`<small class="wfix">고침</small>` : ''}${r.skip ? html`<small class="wskip" title="${r.skip.title}">게임 제외 (${r.skip.text})</small>` : ''}`;
   if (!canEdit) return tags;
   return html`<button type="button" class="wset-btn" data-edit="${r.i}" aria-haspopup="dialog"><span class="sr-only">${r.head} 학기 배정 고치기. 지금: </span>${tags}<span class="wset-btn__pen" aria-hidden="true">✎</span></button>`;
 }
@@ -272,7 +294,7 @@ const koCell = (r) => html`${r.forms.length ? html`<small class="wt-form">게임
 
 const imageTag = (has) => (has ? html`<span class="wimg wimg--yes">그림 있음</span>` : html`<span class="wimg">그림 없음</span>`);
 
-// 요청 칸: 게임에 없는 단어에만 고르기 칸
+// 요청 칸: 게임 단어(그림 단어)가 아닌 줄에만 고르기 칸
 function pickCell(r, requestOn, requested) {
   if (!requestOn || r.sets.length) return '';
   if (requested.has(r.word)) return html`<span class="wtag wtag--done">요청함</span>`;
@@ -396,12 +418,13 @@ export function view(d) {
 
     <ul class="wsum" aria-label="요약">
       <li><span>전체</span><b>${s.total}</b></li>
-      <li><span>게임 배정</span><b>${s.assigned}</b></li>
+      <li><span>그림 단어(게임 기본)</span><b>${s.assigned}</b></li>
       <li><span>그림 있음</span><b>${s.image}</b></li>
-      <li><span>게임에 없음</span><b>${s.unassigned}</b></li>
+      <li><span>그림 단어 아님</span><b>${s.unassigned}</b></li>
     </ul>
     ${bandBox()}
     <p class="words__hint wband__hint" id="w-band-hint">학기 배정은 계획(추정)이에요. 교육과정은 학년별 단어를 정하지 않고 학년군마다 ${BAND_MAX}단어 이내를 권장해요. sun(4-1)·sunny(6-1)처럼 한 단어가 두 학년군 게임에 나오면 양쪽에 세요.<span id="w-fix-count"></span></p>
+    ${d.planInGame ? html`<p class="words__hint" data-state="plan-game">계획 학기 단어도 게임에 나와요(그림이 없으면 소리 카드·글자 문제). 게임에 넣지 않는 단어는 <small class="wskip">게임 제외</small>로 보여요.</p>` : ''}
     ${planNote(d)}
     ${d.canEdit ? html`<div class="wplanadmin"><button type="button" class="btn btn--sm" id="w-plan-dl"${d.planFile && d.remote.ok ? '' : html` disabled`}>${icon('i-download')}<span>배정 내려받기</span></button><p>원본 관리자: 학기 태그를 누르면 계획 학기·뜻을 고쳐요(원본 서버 시트 <b>배정</b> 탭). 내려받은 파일로 저장소 <code>data/word-plan-2022.js</code>를 바꾸면 기본값이 돼요.</p></div>` : ''}
 
@@ -538,7 +561,7 @@ export function mount(root, d, ctx) {
   const inGame = new Set([...rows.filter((r) => r.sets.length).flatMap((r) => [...r.variants, ...r.forms.map((f) => f.toLowerCase())]), ...d.outside.map((w) => w.en.toLowerCase())]);
 
   // ---------- 거르기 ----------
-  // 학년 탭: 3·4 / 5·6은 게임 학기 + 계획 학기(r.sems) 중 하나라도 그 학년군이면, '게임에 없음'은 게임 학기가 없으면.
+  // 학년 탭: 3·4 / 5·6은 게임 학기 + 계획 학기(r.sems) 중 하나라도 그 학년군이면, '그림 단어 아님'은 게임 학기가 없으면.
   // 학기 칩: r.sems에 그 학기가 있으면.
   function inTab(r) {
     if (st.tab === 'b34') return r.b34;
