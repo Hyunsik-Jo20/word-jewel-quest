@@ -286,9 +286,9 @@ const ADMIN_ERRORS = {
 function sendErrorText(res) {
   const e = res && res.error;
   if (e === 'TOO_MANY') {
-    return res.scope === 'day'
-      ? '오늘 원본 서버가 받을 수 있는 요청이 다 찼어요. 내일 다시 보내 주세요.'
-      : '요청이 너무 많아요. 1분 뒤에 다시 보내 주세요.';
+    if (res.scope === 'day') return '오늘 원본 서버가 받을 수 있는 요청이 다 찼어요. 내일 다시 보내 주세요.';
+    if (res.scope === 'ip-day') return '오늘 이 학교(같은 인터넷)에서 보낼 수 있는 요청이 다 찼어요. 내일 다시 보내 주세요.';
+    return '요청이 너무 많아요. 1분 뒤에 다시 보내 주세요.';
   }
   if (e === 'BAD_VALUE' && res.field === 'words') {
     return res.word

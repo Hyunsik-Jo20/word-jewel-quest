@@ -66,12 +66,12 @@
 
 | 요청 | 교사 코드 | 하는 일 | 응답 |
 |---|---|---|---|
-| `POST /api/word-requests` | 필요 없음(누구나) | 본문 `{ words:['penguin', …], note:'', site:'teacher.github.io/fun-english/' }`. 단어마다 `요청` 탭에 한 줄 | `{ ok:true, saved:[…], duplicate:[…] }` / 400 `BAD_JSON`·`BAD_VALUE`(+`field`·`word`)·`BAD_WORD`, 429 `TOO_MANY`(+`scope` `'ip'`·`'day'`), 413 `TOO_LARGE` |
+| `POST /api/word-requests` | 필요 없음(누구나) | 본문 `{ words:['penguin', …], note:'', site:'teacher.github.io/fun-english/' }`. 단어마다 `요청` 탭에 한 줄 | `{ ok:true, saved:[…], duplicate:[…] }` / 400 `BAD_JSON`·`BAD_VALUE`(+`field`·`word`)·`BAD_WORD`, 429 `TOO_MANY`(+`scope` `'ip'`·`'ip-day'`·`'day'`), 413 `TOO_LARGE` |
 | `POST /api/word-requests/list` | 본문 `{ code }` | 받은 요청을 단어별로 모은다(많이 요청한 순) | `{ ok:true, total, words:[{ word, count, sites, first, last, done, notes }] }` / 401 `BAD_CODE` |
 
 - 첫 요청 때 `요청` 탭이 없으면 만들고, 1행에 머리글을 넣어: `요청때, 단어, 메모, 사이트, 처리`
 - 검사: `words`는 1~20개, 앞뒤 빈칸을 지우고 소문자로 바꾼 뒤 `^[a-z][a-z' -]{0,23}$`, 같은 단어는 하나로. `note`는 0~60자, `<`·`>`·제어 문자는 받지 않음. `site`는 0~100자, 소문자로 바꾼 뒤 `^[a-z0-9.\-/:_~%]*$`. 짧은 금지어 목록(영어·한글)에 걸리면 `BAD_WORD`.
-- 한도: 같은 IP 분당 10번, 서버 전체 하루(한국 시간) 500단어, 본문 4KB. 같은 `site`+단어는 하루 한 번만 적고 나머지는 `ok:true`로 `duplicate`에 넣어 돌려준다(메모리에만 기억).
+- 한도: 같은 IP 분당 10번·하루 100단어(넘으면 429 `scope:'ip-day'`, IP는 해시로만 메모리에 둔다), 서버 전체 하루(한국 시간) 500단어, 본문 4KB. 같은 `site`+단어는 하루 한 번만 적고 나머지는 `ok:true`로 `duplicate`에 넣어 돌려준다(메모리에만 기억).
 - 시간은 한국 시간 `2026-12-04 09:12:00`, `처리` 칸은 비워 두고(관리자가 `반영`/`보류`를 적음), 쓰기는 `valueInputOption: 'RAW'`.
 - 요청 줄도 기록과 **같은 쓰기 줄(1.1초 간격)** 을 거친다(서비스 계정 하나가 쓰기 한도를 함께 쓰므로). 한 번에는 같은 탭 줄끼리만 묶어 쓴다.
 - `done`: 그 단어 줄의 `처리` 칸에 `반영`이 하나라도 있으면 `반영`, 없고 `보류`가 있으면 `보류`. `notes`는 최근 메모 3개까지.

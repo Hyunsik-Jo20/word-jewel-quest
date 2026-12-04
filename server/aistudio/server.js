@@ -22,7 +22,7 @@
 // 단어 요청 (교사 화면 "단어 목록"에서 원본 관리자에게 보내는 영어 단어. 시트 '요청' 탭, 처음 쓸 때 스스로 만든다)
 //   POST /api/word-requests       본문 { words:['penguin', …], note:'', site:'학교사이트주소' }  (교사 코드 없음, 누구나)
 //                                 { ok:true, saved:['penguin'], duplicate:['apple'] }  (같은 사이트·같은 단어는 하루 한 번만 적는다)
-//                                 오류: 400 BAD_JSON·BAD_VALUE(field, word)·BAD_WORD(word), 429 TOO_MANY(scope 'ip'|'day'), 413 TOO_LARGE
+//                                 오류: 400 BAD_JSON·BAD_VALUE(field, word)·BAD_WORD(word), 429 TOO_MANY(scope 'ip'|'ip-day'|'day'), 413 TOO_LARGE
 //   POST /api/word-requests/list  본문 { code }  (교사 코드, 기록 읽기와 같은 잠금)
 //                                 { ok:true, total, words:[{ word, count, sites, first, last, done, notes }] }  많이 요청한 순
 //   학생 정보·교사 코드는 요청에 싣지 않는다. 그림은 받지 않는다(그림은 원본 관리자가 만들어 저장소에 넣는다).
@@ -68,6 +68,7 @@ const REQ_SITE_MAX = 100;           // 보낸 사이트 주소 글자 수
 const REQ_SITE_RE = /^[a-z0-9.\-/:_~%]*$/;
 const REQ_PER_MIN = 10;             // 같은 IP 분당 요청 수
 const REQ_DAY_MAX = 500;            // 서버 전체 하루(한국 시간) 받는 단어 수
+const REQ_IP_DAY_MAX = 100;         // 같은 IP 하루 받는 단어 수 (학교는 IP 하나를 함께 씀)
 const REQ_BODY_LIMIT = '4kb';
 const BAD_CHARS_RE = /[<>\u0000-\u001f\u007f]/; // < > 와 제어 문자는 받지 않는다
 // 짧은 금지어 목록(전부 막을 수는 없다. 최종 확인은 원본 관리자가 한다). 교사 화면 js/services/sheet/words.js에도 같은 영어 목록이 있다.
@@ -468,12 +469,15 @@ async function writeLoop() {
 
 // ---- 단어 요청: 하루 한도와 같은 사이트·같은 단어 거르기 (메모리에만, 한국 시간 날짜가 바뀌면 비운다) ----
 // 서버가 다시 켜지면(Cloud Run이 잠들었다 깨면) 처음부터 센다.
-let reqDay = { day: '', count: 0, seen: new Set() }; // seen: '사이트|단어'
+// perIp: 같은 인터넷(IP) 하루 단어 수. 한 곳이 서버 전체 하루 한도를 혼자 다 쓰지 못하게 한다.
+//        IP는 그대로 두지 않고 해시 앞부분만 열쇠로 쓴다(시트·로그에 남기지 않음).
+let reqDay = { day: '', count: 0, seen: new Set(), perIp: new Map() }; // seen: '사이트|단어'
 function requestDay() {
   const day = kstText(Date.now()).slice(0, 10);
-  if (reqDay.day !== day) reqDay = { day, count: 0, seen: new Set() };
+  if (reqDay.day !== day) reqDay = { day, count: 0, seen: new Set(), perIp: new Map() };
   return reqDay;
 }
+const ipKey = (ip) => crypto.createHash('sha256').update(String(ip)).digest('base64').slice(0, 16);
 
 // 같은 기록이 두 번 오면(인터넷이 느려 게임이 다시 보낸 경우) 한 번만 적는다
 const seenRids = new Map(); // rid → 받은 시각
@@ -715,9 +719,10 @@ app.get('/api/rank', async (req, res) => {
 // ---------------------------------------------------------------------------
 const requestBody = express.text({ type: () => true, limit: REQ_BODY_LIMIT });
 
-// 단어 요청 받기. 교사 코드 없이 누구나 보낼 수 있으므로 빈도·하루 한도로 막는다. 단어마다 '요청' 탭에 한 줄.
+// 단어 요청 받기. 교사 코드 없이 누구나 보낼 수 있으므로 빈도·하루 한도(IP별·서버 전체)로 막는다. 단어마다 '요청' 탭에 한 줄.
 app.post('/api/word-requests', requestBody, async (req, res) => {
-  if (bump(requestHits, clientIp(req), 60 * 1000) > REQ_PER_MIN) {
+  const ip = clientIp(req);
+  if (bump(requestHits, ip, 60 * 1000) > REQ_PER_MIN) {
     res.set('Retry-After', '60');
     return res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'ip' });
   }
@@ -729,11 +734,17 @@ app.post('/api/word-requests', requestBody, async (req, res) => {
   const fresh = words.filter((w) => !day.seen.has(`${site}|${w}`));
   const duplicate = words.filter((w) => !fresh.includes(w));
   if (!fresh.length) return res.json({ ok: true, saved: [], duplicate });
+  const key = ipKey(ip);
+  const ipUsed = day.perIp.get(key) || 0;
+  if (ipUsed + fresh.length > REQ_IP_DAY_MAX) {
+    return res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'ip-day' });
+  }
   if (day.count + fresh.length > REQ_DAY_MAX) {
     return res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'day' });
   }
   // 먼저 세어 두고(동시에 온 요청이 한도를 넘지 않게), 쓰기에 실패하면 되돌린다
   day.count += fresh.length;
+  day.perIp.set(key, ipUsed + fresh.length);
   fresh.forEach((w) => day.seen.add(`${site}|${w}`));
   const at = kstText(Date.now());
   try {
@@ -742,6 +753,7 @@ app.post('/api/word-requests', requestBody, async (req, res) => {
   } catch (err) {
     if (reqDay === day) {
       day.count = Math.max(0, day.count - fresh.length);
+      day.perIp.set(key, Math.max(0, (day.perIp.get(key) || 0) - fresh.length));
       fresh.forEach((w) => day.seen.delete(`${site}|${w}`));
     }
     logError('word-requests', err);
