@@ -1,20 +1,17 @@
 // 듣고 쓰기 (Listen & Type) — spec 15장, instructions/07-build-listen-type.md
 // 하늘에서 비슷한 단어 3~4장이 한 줄(뭉치)로 내려오고, 정답 영어 단어를 음성으로 읽어 준다.
 // 들은 영어 단어를 쓰면 그 뭉치가 한꺼번에 터진다. 바닥에 닿으면 하트 -1.
-// 불러오는 순서: ../config.js → ../js/lib/records.js → ../memory/words.js → similar.js → images.js → pick.js → 이 파일
+// 불러오는 순서: ../config.js → ../js/lib/records.js → ../memory/words.js → similar.js → images.js → ../js/lib/words.js → pick.js → 이 파일
+// 단어·학기 목록·그림 있음 표시는 공통 단어 한 겹(window.FunEngWords)에서만 읽는다(spec 17.2). words.js·images.js를 직접 읽지 않는다.
 (function () {
 'use strict';
 
 /* ---------- 설정 ---------- */
-const WORDS = window.WORDS || {};
+const FW = window.FunEngWords || null;
 const SIMILAR = window.LISTEN_SIMILAR || {};
 const PICK = window.ListenPick;
 const REC = window.FunEngRecords || null;
-const IMAGE_WORDS = new Set((Array.isArray(window.LISTEN_IMAGES) ? window.LISTEN_IMAGES : [])
-  .map((w) => String(w).toLowerCase().trim()).filter(Boolean));
 const IMG_DIR = '../memory/images/';
-const SEMS = ['3-1', '3-2', '4-1', '4-2'];
-const SEM_COLOR = { '3-1': 'yellow', '3-2': 'cobalt', '4-1': 'red', '4-2': 'night' };
 // cards: 뭉치 장수, fall: 위→바닥 시간(초), max: 동시에 떠 있는 뭉치 수, gap: 앞 뭉치가 이만큼(0~1) 내려온 뒤 다음 뭉치, n: 한 판 문제 수
 const LEVELS = {
   1: { cards: 3, fall: 14, max: 1, gap: 1, n: 8 },
@@ -48,19 +45,34 @@ function icon(id, cls) {
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/* ---------- 단어 ---------- */
+/* ---------- 단어 (FunEngWords.ready() 뒤에 buildWords()로 만든다) ---------- */
 const INFO = {};       // 영어 → { en, ko, sem }
 const EN_BY_SEM = {};  // 학기 → ['book', ...]
-SEMS.forEach((sem) => {
-  EN_BY_SEM[sem] = [];
-  (WORDS[sem] || []).forEach(([en, ko]) => {
-    const w = String(en).toLowerCase().trim();
-    if (!/^[a-z]+$/.test(w)) return;
-    INFO[w] = { en: w, ko: String(ko || ''), sem };
-    EN_BY_SEM[sem].push(w);
+let SETS = [];         // [{ key:'3-1', grade, term, band:'3-4', count, color:'yellow' }] 학기 순서대로
+function buildWords() {
+  SETS = FW ? FW.sets() : [];
+  SETS.forEach(({ key: sem }) => {
+    EN_BY_SEM[sem] = [];
+    FW.list(sem).forEach(({ en, ko }) => {
+      const w = String(en).toLowerCase().trim();
+      if (!/^[a-z]+$/.test(w)) return;
+      INFO[w] = { en: w, ko: String(ko || ''), sem };
+      EN_BY_SEM[sem].push(w);
+    });
   });
-});
-const wordsOf = (sem) => EN_BY_SEM[sem].map((en) => INFO[en]);
+}
+const wordsOf = (sem) => (EN_BY_SEM[sem] || []).map((en) => INFO[en]);
+const setKeys = () => SETS.map((s) => s.key);
+const setOf = (key) => SETS.find((s) => s.key === key) || null;
+const bandName = (band) => String(band).replace('-', '·') + '학년'; // '3-4' → '3·4학년'
+// 다시 그린 단추 무리에서 눌린(aria-pressed="true") 단추에 키보드 초점을 돌려준다(초점이 body로 가지 않게)
+function focusPressed(sel) { const b = document.querySelector(sel + '[aria-pressed="true"]'); if (b) b.focus({ preventScroll: true }); }
+// 영어 뭉치 오답 후보 학기: 그 학기의 묶음 + 아래 묶음(spec 17.4, FunEngWords.poolKeys). 3·4학년 학기는 3·4학년 4학기 전부(전과 같음)
+function poolOf(sem) {
+  const out = {};
+  (FW ? FW.poolKeys(sem) : setKeys()).forEach((k) => { if (EN_BY_SEM[k]) out[k] = EN_BY_SEM[k]; });
+  return out;
+}
 
 /* ---------- 포털에서 넘겨받는 값: ?nick=4-2-07&practice=1&sfx=0 (이름은 받지 않음) ---------- */
 const QS = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(); } })();
@@ -69,10 +81,12 @@ const PRACTICE = onOff(QS.get('practice')) === true;
 const NICK = String(QS.get('nick') || '').trim().slice(0, 20);
 const STUDENT = (REC && REC.parseStudent(NICK)) ? REC.parseStudent(NICK).student : ''; // 학생 ID가 아니면 기록하지 않음
 const PLAYER = STUDENT || 'guest';
+const GRADE = STUDENT ? REC.parseStudent(STUDENT).grade : null; // 로그인 학년(학기 추천·학년 묶음)
 
 /* ---------- 이 기기 저장 ---------- */
+// players[학생].sem: 그 학생이 마지막으로 고른 학기. db.sem은 예전(기기에 하나뿐이던) 저장값이라 읽기만 한다
 function load() {
-  const base = { players: {}, slow: false, sfx: true, sem: '3-1' };
+  const base = { players: {}, slow: false, sfx: true };
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (d && typeof d === 'object') return Object.assign(base, d);
@@ -90,12 +104,17 @@ function prog(sem) {
   if (!s.best || typeof s.best !== 'object') s.best = {};
   return s;
 }
+const lastSem = () => (db.players[PLAYER] || {}).sem;
+function rememberSem(sem) {
+  const p = db.players[PLAYER] = db.players[PLAYER] || {};
+  if (p.sem !== sem) { p.sem = sem; save(); }
+}
 
-/* ---------- 그림 (memory/images/영어단어.png). 파일이 없으면 그 단어의 그림 뭉치를 만들지 않음 ---------- */
+/* ---------- 그림 (memory/images/영어단어.png). 그림이 있다고 알려진 단어(FunEngWords.hasImage)만. 파일이 없으면 그 단어의 그림 뭉치를 만들지 않음 ---------- */
 const imgState = {}; // 단어 → 'ok' | 'fail' | Promise
-const imgSrc = (w) => IMG_DIR + encodeURIComponent(w) + '.png';
+const imgSrc = (w) => (FW && FW.imageUrl(w)) || IMG_DIR + encodeURIComponent(w) + '.png';
 function loadImg(w) {
-  if (!IMAGE_WORDS.has(w)) return Promise.resolve(false);
+  if (!FW || !FW.hasImage(w)) return Promise.resolve(false);
   const s = imgState[w];
   if (s === 'ok' || s === 'fail') return Promise.resolve(s === 'ok');
   if (s) return s;
@@ -109,12 +128,14 @@ function loadImg(w) {
 }
 const hasImg = (w) => imgState[w] === 'ok';
 function preloadSem(sem) {
-  const all = Promise.all(EN_BY_SEM[sem].map(loadImg));
+  // 선생님 그림 묶음(FunEngWords.loadImages)을 먼저 받고 그 학기 그림을 미리 연다. 지금 단계에서 loadImages는 바로 끝남
+  const all = Promise.resolve(FW && FW.loadImages(sem)).catch(() => {})
+    .then(() => Promise.all((EN_BY_SEM[sem] || []).map(loadImg)));
   return Promise.race([all, new Promise((r) => setTimeout(r, 4000))]);
 }
 // 그림 뭉치를 만들 수 있는가: 정답 그림 + 같은 학기 다른 단어 그림이 (장수-1)개 이상
 function canPic(en, sem, cards) {
-  return hasImg(en) && EN_BY_SEM[sem].filter((w) => w !== en && hasImg(w)).length >= cards - 1;
+  return hasImg(en) && (EN_BY_SEM[sem] || []).filter((w) => w !== en && hasImg(w)).length >= cards - 1;
 }
 
 /* ---------- 영어 음성 (speechSynthesis, en-US) ---------- */
@@ -234,8 +255,34 @@ function openDialog(title, text, acts) {
 function closeDialog() { $('#overlay').hidden = true; dialogOpen = false; }
 
 /* ---------- 1. 시작 화면 ---------- */
-const sel = { sem: SEMS.includes(db.sem) ? db.sem : '3-1', level: 1 };
-sel.level = Math.min(5, prog(sel.sem).cleared + 1);
+// sem: 고른 학기, band: 보이는 학년 묶음('3-4' | '5-6'). ready() 뒤 initSel()에서 정한다
+const sel = { sem: '', band: '', level: 1 };
+const firstLevel = (sem) => (sem ? Math.min(5, prog(sem).cleared + 1) : 1);
+// 처음 열리는 학기 (spec 17.3): 이 학생의 마지막 학기 → 학년·오늘 날짜로 추천.
+// 예전 기기 저장값 db.sem(기기에 하나뿐, 예전 기본값 '3-1')은 학생 번호 없이 열었을 때만, 3·4학년 묶음이면 이어 쓴다
+function firstSem() {
+  const keys = setKeys();
+  if (keys.includes(lastSem())) return lastSem();
+  if (!GRADE && FW && keys.includes(db.sem) && setOf(db.sem).band === FW.bandOf(GRADE)) return db.sem;
+  const sug = FW ? FW.suggestSet(GRADE, new Date()) : '';
+  return keys.includes(sug) ? sug : (keys[0] || '');
+}
+function initSel() {
+  sel.sem = firstSem();
+  sel.band = (setOf(sel.sem) || {}).band || '';
+  sel.level = firstLevel(sel.sem);
+}
+// 다른 학년 묶음을 누르면 그 묶음의 학기 하나를 고른다: 이 학생의 마지막 학기 → 추천 학기 → 묶음의 첫 학기
+function pickBand(band) {
+  if (band === sel.band) return;
+  const keys = SETS.filter((s) => s.band === band).map((s) => s.key);
+  const sug = FW ? FW.suggestSet(GRADE, new Date()) : '';
+  sel.band = band;
+  sel.sem = [lastSem(), sug].find((k) => keys.includes(k)) || keys[0] || '';
+  sel.level = firstLevel(sel.sem);
+  renderSems(); renderLevels();
+  focusPressed('#band-tabs .bandtab');
+}
 
 function renderStart() {
   $('#hello').textContent = (STUDENT ? REC.label(STUDENT) + ' 친구, ' : '') + '하늘에서 내려오는 단어를 듣고, 들은 영어 단어를 써요!';
@@ -246,29 +293,51 @@ function renderStart() {
   renderSems();
   renderLevels();
 }
+// 학년 묶음 단추 "3·4학년 | 5·6학년" (spec 17.3 B안). 묶음이 하나뿐이면 숨긴다
+function renderBands() {
+  const box = $('#band-tabs'), bands = FW ? FW.bands() : [];
+  box.textContent = '';
+  box.hidden = bands.length < 2;
+  if (box.hidden) return;
+  const mine = GRADE ? FW.bandOf(GRADE) : '';
+  bands.forEach((band) => {
+    const b = el('button', 'bandtab'); b.type = 'button';
+    b.setAttribute('aria-pressed', String(band === sel.band));
+    b.appendChild(el('span', null, bandName(band)));
+    if (band === mine) b.appendChild(el('span', 'bandtab__me', '내 학년'));
+    b.addEventListener('click', () => pickBand(band));
+    box.appendChild(b);
+  });
+}
 function renderSems() {
+  if (!SETS.some((s) => s.band === sel.band)) sel.band = (setOf(sel.sem) || SETS[0] || {}).band || '';
+  renderBands();
   const box = $('#sem-list'); box.textContent = '';
-  SEMS.forEach((s) => {
+  SETS.filter((set) => set.band === sel.band).forEach((set) => {
+    const s = set.key;
     const p = prog(s), on = s === sel.sem;
-    const b = el('button', 'sem t-' + SEM_COLOR[s]); b.type = 'button';
+    const b = el('button', 'sem t-' + set.color); b.type = 'button';
     b.setAttribute('aria-pressed', String(on));
     const label = el('span', 'sem__label');
-    label.append(el('span', 'sem__name', s), el('span', 'sem__ko', s[0] + '학년 ' + s[2] + '학기'));
+    label.append(el('span', 'sem__name', s), el('span', 'sem__ko', set.grade + '학년 ' + set.term + '학기'));
     const meta = el('span', 'sem__meta');
     meta.append(starsNode(p.cleared), el('span', null, p.cleared >= 5 ? '모두 완료!' : (p.cleared + 1) + '단계 도전'));
     const chk = el('span', 'sem__check'); chk.appendChild(icon('i-check'));
     b.append(label, meta, chk);
     b.setAttribute('aria-label', s + ' 학기, 5단계 중 ' + p.cleared + '단계 깸' + (on ? ', 고름' : ''));
     b.addEventListener('click', () => {
-      sel.sem = s; db.sem = s; save();
-      sel.level = Math.min(5, prog(s).cleared + 1);
+      sel.sem = s; rememberSem(s);
+      sel.level = firstLevel(s);
       renderSems(); renderLevels();
+      focusPressed('#sem-list .sem');
     });
     box.appendChild(b);
   });
 }
 function renderLevels() {
-  const p = prog(sel.sem), box = $('#level-list'); box.textContent = '';
+  const box = $('#level-list'); box.textContent = '';
+  if (!sel.sem) return;
+  const p = prog(sel.sem);
   if (sel.level > p.cleared + 1) sel.level = Math.min(5, p.cleared + 1);
   for (let l = 1; l <= 5; l += 1) {
     const cfg = LEVELS[l], open = l <= p.cleared + 1, on = open && l === sel.level;
@@ -299,14 +368,14 @@ async function syncPlayer() {
     const data = await REC.get('/api/player', { student: STUDENT, game: 'listen' });
     if (!data || !data.ok || !data.progress) return;
     let changed = false;
-    SEMS.forEach((s) => {
+    setKeys().forEach((s) => {
       const r = data.progress[s]; if (!r) return;
       const p = prog(s);
       const c = clamp(Number(r.cleared) || 0, 0, 5);
       if (c > p.cleared) { p.cleared = c; changed = true; }
       Object.entries(r.best || {}).forEach(([l, v]) => { v = Number(v) || 0; if (v > (p.best[l] || 0)) { p.best[l] = v; changed = true; } });
     });
-    if (changed) { save(); if ($('#s-start').classList.contains('active')) { sel.level = Math.min(5, prog(sel.sem).cleared + 1); renderStart(); } }
+    if (changed) { save(); if ($('#s-start').classList.contains('active')) { sel.level = firstLevel(sel.sem); renderStart(); } }
   } catch (e) { /* 이 기기 기록만 */ }
 }
 
@@ -314,20 +383,22 @@ async function syncPlayer() {
 const sky = $('#sky');
 const answerEl = $('#answer');
 const st = {
-  run: 0, sem: '3-1', level: 1, cfg: LEVELS[1], fall: 14, plan: [], next: 0, bunches: [],
+  run: 0, sem: '', pool: {}, level: 1, cfg: LEVELS[1], fall: 14, plan: [], next: 0, bunches: [],
   hearts: HEARTS, score: 0, combo: 0, hintsLeft: HINTS, input: '', moves: 0, correct: [], missed: [],
   elapsed: 0, playing: false, paused: false, over: true, lastT: 0, wait: 0, raf: 0, isBest: false,
 };
 
 async function startGame(level) {
+  if (!wordsOf(sel.sem).length) { toast(FW ? '단어 목록을 아직 불러오지 못했어요' : '단어 파일(js/lib/words.js)을 찾을 수 없어요'); return; }
   // 시작 버튼을 누른 그 순간에 소리를 깨운다(자동 재생 제한)
   audio(); wakeSpeech();
   closeDialog();
   stopLoop(); clearBunches();
+  rememberSem(sel.sem); // 이 학생의 마지막 학기
   const run = ++st.run;
   const cfg = LEVELS[level];
   Object.assign(st, {
-    sem: sel.sem, level, cfg, fall: cfg.fall * (PRACTICE ? PRACTICE_SLOW : 1), plan: [], next: 0, bunches: [],
+    sem: sel.sem, pool: poolOf(sel.sem), level, cfg, fall: cfg.fall * (PRACTICE ? PRACTICE_SLOW : 1), plan: [], next: 0, bunches: [],
     hearts: HEARTS, score: 0, combo: 0, hintsLeft: HINTS, moves: 0, correct: [], missed: [],
     elapsed: 0, playing: false, paused: false, over: false, wait: 0, isBest: false,
   });
@@ -432,7 +503,7 @@ function makeBunch(entry) {
   let type = entry.type;
   if (type === 'pic' && !canPic(w.en, st.sem, n)) type = 'en';
   let others;
-  if (type === 'en') others = PICK.englishDistractors(w.en, st.sem, EN_BY_SEM, SIMILAR[w.en], n - 1);
+  if (type === 'en') others = PICK.englishDistractors(w.en, st.sem, st.pool, SIMILAR[w.en], n - 1);
   else if (type === 'pic') others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1, hasImg);
   else others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1);
   const options = PICK.shuffle([w.en, ...others]);
@@ -793,7 +864,14 @@ $('#menu-btn').addEventListener('click', () => { renderStart(); show('s-start');
 
 /* ---------- 시작 ---------- */
 document.addEventListener('pointerdown', () => audio(), { once: true });
-renderStart();
-syncPlayer();
-if (!PICK || !Object.keys(INFO).length) toast('단어 목록(memory/words.js)을 불러오지 못했어요', 5000);
+// 단어 한 겹이 준비된 뒤(선생님 추가 단어까지 합친 뒤) 단어 목록·학기 단추를 만든다
+Promise.resolve(FW && FW.ready()).catch(() => {}).then(() => {
+  buildWords();
+  initSel();
+  renderStart();
+  syncPlayer();
+  if (!FW) toast('단어 파일(js/lib/words.js)을 찾을 수 없어요', 5000);
+  else if (!Object.keys(INFO).length) toast('단어 목록(memory/words.js)을 불러오지 못했어요', 5000);
+  else if (!PICK) toast('게임 파일(listen/pick.js)을 불러오지 못했어요', 5000);
+});
 })();
