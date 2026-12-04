@@ -17,7 +17,7 @@
 //   GET  /api/rank?game=memory&sem=3-1       { ok:true, list:[{ student, cleared, total }] } (최대 40명)
 // 게임: memory(카드 뒤집기) | jewel(보석 게임) | listen(듣고 쓰기) | speed(스피드 퀴즈).
 //   listen은 놓친 단어, speed는 틀린 단어를 missed에 함께 보낸다.
-//   GET  /api/health                         { ok:true, features:['word-requests'] }   (?sheet=1 을 붙이면 시트 연결까지 확인)
+//   GET  /api/health                         { ok:true, features:['word-requests','word-plan'] }   (?sheet=1 을 붙이면 시트 연결까지 확인)
 //
 // 단어 요청 (교사 화면 "단어 목록"에서 원본 관리자에게 보내는 영어 단어. 시트 '요청' 탭, 처음 쓸 때 스스로 만든다)
 //   POST /api/word-requests       본문 { words:['penguin', …], note:'', site:'학교사이트주소' }  (교사 코드 없음, 누구나)
@@ -26,6 +26,13 @@
 //   POST /api/word-requests/list  본문 { code }  (교사 코드, 기록 읽기와 같은 잠금)
 //                                 { ok:true, total, words:[{ word, count, sites, first, last, done, notes }] }  많이 요청한 순
 //   학생 정보·교사 코드는 요청에 싣지 않는다. 그림은 받지 않는다(그림은 원본 관리자가 만들어 저장소에 넣는다).
+//
+// 학기 배정 고치기 (교육과정 권장 단어 799개의 계획 학기·뜻. 기본값은 저장소 data/word-plan-2022.js,
+//                  원본 관리자가 "단어 목록"에서 고친 값만 시트 '배정' 탭에 단어 하나에 한 줄로 둔다. 처음 쓸 때 스스로 만든다)
+//   GET  /api/word-plan           (누구나) { ok:true, plan:{ about:['5-1','~에 대해'], … }, at:'마지막 고친때(ISO)' }  뜻 ''은 기본 뜻 그대로
+//   POST /api/word-plan/save      본문 { code, word, set:'5-1', ko:'' }  (교사 코드, 기록 읽기와 같은 잠금) 같은 단어 줄은 덮어쓴다
+//                                 { ok:true, word, set, ko, at } / 400 BAD_JSON·BAD_VALUE(field) / 401 BAD_CODE / 429 TOO_MANY
+//   POST /api/word-plan/reset     본문 { code, word }  그 단어의 고친 값(줄)을 지워 기본값으로 → { ok:true, word, removed, at }
 //
 // 개인정보: 학생은 학년·반·번호(학생 ID)만 받는다. 이름·계정은 받지 않는다.
 //           IP 주소는 빈도 제한에만 메모리에서 잠깐 쓰고 시트·로그에 남기지 않는다.
@@ -56,7 +63,7 @@ const MISSED_RE = /^[a-z ,]*$/; // 놓친(듣고 쓰기)·틀린(스피드 퀴�
 const SEM_GAMES = ['memory', 'listen', 'speed']; // 학기가 꼭 있어야 하는 게임
 
 // ---- 단어 요청 ('요청' 탭) ----
-const FEATURES = ['word-requests']; // 교사 화면이 "이 서버가 단어 요청을 받는지" 알 때 쓴다
+const FEATURES = ['word-requests', 'word-plan']; // 교사 화면이 "이 서버가 단어 요청·학기 배정 고치기를 받는지" 알 때 쓴다
 const REQ_TAB = '요청';
 // 열 순서를 바꾸지 않는다. '처리'는 원본 관리자가 시트에서 직접 적는다(반영 / 보류).
 const REQ_HEADER = ['요청때', '단어', '메모', '사이트', '처리'];
@@ -78,6 +85,17 @@ const BAN_EN_EXACT = ['fuck', 'fucker', 'fucking', 'shit', 'bitch', 'bastard', '
 const BAN_EN_PART = ['fuck', 'shit', 'bitch', 'cunt', 'porn', 'nigg', 'whore', 'slut', 'faggot'];
 const BAN_KO_PART = ['씨발', '시발', '씨바', '씨빨', 'ㅅㅂ', 'ㅆㅂ', '병신', '븅신', '빙신', 'ㅂㅅ', '개새', '좆', '존나', '졸라',
   '지랄', '염병', '미친놈', '미친년', '썅', '니미', '느금', '엠창', '닥쳐', '섹스', '야동', '창녀', '개년', '개놈', '애미', '애비'];
+
+// ---- 학기 배정 ('배정' 탭) ----
+const PLAN_TAB = '배정';
+// 열 순서를 바꾸지 않는다. 서버는 단어·학기·뜻·고친때만 쓰고, '메모'는 원본 관리자가 시트에서 직접 적는다.
+const PLAN_HEADER = ['단어', '학기', '뜻', '고친때', '메모'];
+const PLAN_LAST_COL = String.fromCharCode(64 + PLAN_HEADER.length); // 'E'
+const PLAN_SET_RE = /^[3-6]-[12]$/; // 3-1 ~ 6-2
+const PLAN_KO_MAX = 20;             // 뜻 글자 수 (빈 뜻 = 기본 뜻 그대로)
+const PLAN_PER_MIN = 30;            // 같은 IP 분당 고치기(저장·기본값으로) 수
+const PLAN_CACHE_MS = 60 * 1000;    // 배정 읽기는 시트를 1분에 한 번만 (고치면 바로 갱신)
+const PLAN_RETRY_MS = 10 * 1000;    // 배정 읽기에 실패하면 10초 동안 다시 읽지 않고 옛 값(있으면)을 준다
 
 // ---------------------------------------------------------------------------
 // 값 다듬기
@@ -264,17 +282,91 @@ function summarizeRequests(rows) {
 }
 
 // ---------------------------------------------------------------------------
+// 학기 배정: 값 다듬기
+// ---------------------------------------------------------------------------
+// 시트 '학기' 칸 → '5-1' | ''. 관리자가 시트에 3-1을 직접 적어 날짜(3월 1일, 일련번호)로 바뀐 칸도 되돌린다.
+function planSetOf(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (v < 20000 || v > 80000) return '';
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    const s = `${d.getUTCMonth() + 1}-${d.getUTCDate()}`;
+    return PLAN_SET_RE.test(s) ? s : '';
+  }
+  const s = String(v == null ? '' : v).trim().replace(/^'/, '');
+  return PLAN_SET_RE.test(s) ? s : '';
+}
+
+const cleanPlanWord = (v) => (typeof v === 'string' ? cleanReqWord(v) : '');
+
+// 저장 본문 검사 → { word, set, ko } | { error, field }
+function cleanPlanSave(body) {
+  const word = cleanPlanWord(body.word);
+  if (!REQ_WORD_RE.test(word)) return { error: 'BAD_VALUE', field: 'word' };
+  const set = typeof body.set === 'string' ? body.set.trim() : '';
+  if (!PLAN_SET_RE.test(set)) return { error: 'BAD_VALUE', field: 'set' };
+  const ko = body.ko === undefined || body.ko === null ? '' : body.ko;
+  if (typeof ko !== 'string') return { error: 'BAD_VALUE', field: 'ko' };
+  const koText = ko.trim().replace(/\s+/g, ' ');
+  if (koText.length > PLAN_KO_MAX || BAD_CHARS_RE.test(koText)) return { error: 'BAD_VALUE', field: 'ko' };
+  return { word, set, ko: koText };
+}
+
+// '배정' 탭 줄들(2행부터) → { plan: Map(단어 → [학기, 뜻]), at, where: Map(단어 → [시트 줄 번호…]), blanks: [빈 줄 번호…] }
+// - 같은 단어 줄이 여러 개면 아래 줄이 이긴다. 학기가 잘못 적힌 줄은 쓰지 않는다(그 단어는 기본값).
+// - blanks: 다섯 칸이 모두 빈 줄(기본값으로 돌리며 비운 줄). 새 단어를 저장할 때 먼저 채운다.
+function readPlanRows(rows) {
+  const plan = new Map();
+  const where = new Map();
+  const blanks = [];
+  let at = '';
+  (rows || []).forEach((row, i) => {
+    const line = i + 2;
+    const cells = Array.isArray(row) ? row : [];
+    if (cells.every((c) => c === '' || c === null || c === undefined)) { blanks.push(line); return; }
+    const word = cleanReqWord(cells[0] == null ? '' : cells[0]);
+    if (!REQ_WORD_RE.test(word)) return;
+    where.set(word, [...(where.get(word) || []), line]);
+    const set = planSetOf(cells[1]);
+    if (!set) { plan.delete(word); return; }
+    let ko = String(cells[2] == null ? '' : cells[2]).trim().replace(/\s+/g, ' ').slice(0, PLAN_KO_MAX);
+    if (BAD_CHARS_RE.test(ko)) ko = '';
+    plan.set(word, [set, ko]);
+    const t = toIso(cells[3]);
+    if (t > at) at = t;
+  });
+  return { plan, at, where, blanks };
+}
+
+// ---------------------------------------------------------------------------
 // 저장소: 구글 시트 (또는 시험용 메모리)
 // ---------------------------------------------------------------------------
 function createMemoryStore() {
   const rows = [];
   const requestRows = []; // '요청' 탭 2행부터
+  const planRows = [];    // '배정' 탭 2행부터 (시트처럼 줄 번호 = 자리 + 2)
   return {
     kind: 'memory',
     async append(newRows) { rows.push(...newRows.map((r) => r.slice())); },
     async readRows() { return rows.map((r) => r.slice()); },
     async appendRequests(newRows) { requestRows.push(...newRows.map((r) => r.slice())); },
     async readRequestRows() { return requestRows.map((r) => r.slice()); },
+    async readPlanRows() {
+      const out = planRows.map((r) => (r ? r.slice() : []));
+      while (out.length && out[out.length - 1].every((c) => c === '' || c == null)) out.pop(); // 시트처럼 끝의 빈 줄은 돌려주지 않는다
+      return out;
+    },
+    async updatePlanRow(line, values) { // A~D만 쓴다 (E '메모'는 그대로)
+      const i = line - 2;
+      while (planRows.length <= i) planRows.push([]);
+      const old = planRows[i] || [];
+      planRows[i] = [...values.slice(0, 4), ...(old.length > 4 ? old.slice(4) : [])];
+    },
+    async appendPlanRow(values) {
+      let end = planRows.length;
+      while (end > 0 && (planRows[end - 1] || []).every((c) => c === '' || c == null)) end -= 1;
+      planRows.splice(end, 0, values.slice());
+    },
+    async clearPlanRows(lines) { lines.forEach((line) => { if (planRows[line - 2]) planRows[line - 2] = []; }); },
   };
 }
 
@@ -367,6 +459,35 @@ function createSheetStore() {
     return requestReady;
   }
 
+  // 처음 학기 배정을 읽거나 쓸 때 한 번: '배정' 탭과 머리글이 없으면 만든다. (다른 탭은 건드리지 않는다)
+  let planReady = null;
+  const planRange = (a1) => `'${PLAN_TAB}'!${a1}`;
+  function ensurePlanTab() {
+    if (!planReady) {
+      planReady = (async () => {
+        const sheets = api();
+        const meta = await sheets.spreadsheets.get({ spreadsheetId: SHEET_ID, fields: 'sheets.properties.title' });
+        const titles = (meta.data.sheets || []).map((s) => s.properties && s.properties.title);
+        if (!titles.includes(PLAN_TAB)) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SHEET_ID,
+            requestBody: { requests: [{ addSheet: { properties: { title: PLAN_TAB, gridProperties: { frozenRowCount: 1 } } } }] },
+          });
+        }
+        const head = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: planRange(`A1:${PLAN_LAST_COL}1`) });
+        const first = (head.data.values && head.data.values[0]) || [];
+        if (first.length < PLAN_HEADER.length) {
+          const from = String.fromCharCode(65 + first.length);
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID, range: planRange(`${from}1:${PLAN_LAST_COL}1`), valueInputOption: 'RAW',
+            requestBody: { values: [PLAN_HEADER.slice(first.length)] },
+          });
+        }
+      })().catch((err) => { planReady = null; throw err; });
+    }
+    return planReady;
+  }
+
   return {
     kind: 'sheet',
     async append(newRows) {
@@ -402,6 +523,38 @@ function createSheetStore() {
       });
       return res.data.values || [];
     },
+
+    // ---- '배정' 탭 (학기 배정 고친 값) ----
+    async readPlanRows() {
+      await ensurePlanTab();
+      // SERIAL_NUMBER: 관리자가 시트에 직접 적은 3-1이 날짜로 바뀌었으면 숫자로 받아 되돌린다(planSetOf)
+      const res = await api().spreadsheets.values.get({
+        spreadsheetId: SHEET_ID, range: planRange(`A2:${PLAN_LAST_COL}`),
+        valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER',
+      });
+      return res.data.values || [];
+    },
+    async updatePlanRow(line, values) { // A~D만 쓴다 (E '메모'는 그대로)
+      await ensurePlanTab();
+      await api().spreadsheets.values.update({
+        spreadsheetId: SHEET_ID, range: planRange(`A${line}:D${line}`), valueInputOption: 'RAW',
+        requestBody: { values: [values.slice(0, 4)] },
+      });
+    },
+    async appendPlanRow(values) {
+      await ensurePlanTab();
+      await api().spreadsheets.values.append({
+        spreadsheetId: SHEET_ID, range: planRange(`A:${PLAN_LAST_COL}`), valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+        requestBody: { values: [values.slice(0, 4)] },
+      });
+    },
+    async clearPlanRows(lines) { // 그 줄의 다섯 칸을 비운다(줄은 남겨 두고, 다음 새 단어가 채운다)
+      await ensurePlanTab();
+      await api().spreadsheets.values.batchClear({
+        spreadsheetId: SHEET_ID,
+        requestBody: { ranges: lines.map((line) => planRange(`A${line}:${PLAN_LAST_COL}${line}`)) },
+      });
+    },
   };
 }
 
@@ -424,10 +577,66 @@ async function getRecords() {
   return reading;
 }
 
+// ---- 학기 배정 읽기 캐시 (1분, 고치면 바로 갱신) ----
+let planCache = null;   // { loaded, plan: Map(단어 → [학기, 뜻]), at }
+let planReading = null; // 동시에 여러 요청이 와도 시트는 한 번만 읽는다
+let planVersion = 0;    // 고칠 때마다 1씩: 고치기 전에 시작한 읽기가 새 캐시를 옛 값으로 덮지 않게
+let planFail = null;    // { at, err } 마지막 읽기 실패: PLAN_RETRY_MS 동안은 시트를 다시 읽지 않는다(누구나 부르는 GET이 실패한 시트를 거듭 읽지 않게)
+async function getPlan() {
+  if (planCache && Date.now() - planCache.loaded < PLAN_CACHE_MS) return planCache;
+  if (planFail && Date.now() - planFail.at < PLAN_RETRY_MS) {
+    if (planCache) return planCache; // 읽기에 실패했으면 잠깐 옛 값을 준다
+    throw planFail.err;
+  }
+  if (!planReading) {
+    const version = planVersion;
+    planReading = store.readPlanRows()
+      .then((rows) => {
+        const { plan, at } = readPlanRows(rows);
+        const fresh = { loaded: Date.now(), plan, at };
+        planFail = null;
+        if (version === planVersion) planCache = fresh;
+        return fresh;
+      })
+      .catch((err) => {
+        planFail = { at: Date.now(), err };
+        if (planCache) return planCache;
+        throw err;
+      })
+      .finally(() => { planReading = null; });
+  }
+  return planReading;
+}
+
+// 고치기 한 건 (쓰기 줄 안에서 한 번에 하나씩): 시트를 새로 읽어 그 단어 줄을 찾고 → 덮어쓰기 / 빈 줄 채우기 / 붙이기, 또는 비우기
+// 관리자가 시트에서 줄을 지우거나 옮겼어도 줄 번호가 어긋나지 않게 고칠 때마다 다시 읽는다(고치기는 드물다).
+async function writePlan(item) {
+  const info = readPlanRows(await store.readPlanRows());
+  const lines = info.where.get(item.word) || [];
+  let removed = 0;
+  if (item.op === 'save') {
+    const values = [item.word, item.set, item.ko, kstText(Date.now())];
+    if (lines.length) await store.updatePlanRow(lines[lines.length - 1], values); // 같은 단어 줄(여러 개면 이기는 아래 줄)을 덮어쓴다
+    else if (info.blanks.length) await store.updatePlanRow(info.blanks[0], values);
+    else await store.appendPlanRow(values);
+    info.plan.set(item.word, [item.set, item.ko]);
+    const now = kstIso(Date.now());
+    if (now > info.at) info.at = now;
+  } else {
+    if (lines.length) await store.clearPlanRows(lines);
+    removed = lines.length;
+    info.plan.delete(item.word);
+  }
+  planVersion += 1;
+  planFail = null;
+  planCache = { loaded: Date.now(), plan: info.plan, at: info.at };
+  return { removed, at: info.at };
+}
+
 // ---- 쓰기: 들어온 기록을 모아 한 번에 시트에 붙인다 ----
-// 단어 요청 줄('요청' 탭)도 같은 줄을 1.1초 간격으로 거친다(서비스 계정 하나가 쓰기 한도를 함께 쓴다).
-// 한 번에는 같은 종류(기록 / 요청)끼리만 묶어 쓴다.
-const waiting = [];   // [{ kind:'record', record, resolve, reject }] 또는 [{ kind:'request', rows, resolve, reject }]
+// 단어 요청 줄('요청' 탭)과 학기 배정 고치기('배정' 탭)도 같은 줄을 1.1초 간격으로 거친다(서비스 계정 하나가 쓰기 한도를 함께 쓴다).
+// 한 번에는 같은 종류(기록 / 요청)끼리만 묶어 쓰고, 배정 고치기는 한 건씩 쓴다.
+const waiting = [];   // [{ kind:'record', record, … }] | [{ kind:'request', rows, … }] | [{ kind:'plan', op:'save'|'reset', word, set, ko, … }]
 let writing = null;
 let lastWrite = 0;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -450,16 +659,20 @@ async function writeLoop() {
     if (gap > 0) await sleep(gap);
     const kind = waiting[0].kind;
     let n = 0;
-    while (n < waiting.length && n < 500 && waiting[n].kind === kind) n += 1;
+    if (kind === 'plan') n = 1;
+    else while (n < waiting.length && n < 500 && waiting[n].kind === kind) n += 1;
     const batch = waiting.splice(0, n);
     try {
-      if (kind === 'request') {
+      if (kind === 'plan') {
+        batch[0].resolve(await writePlan(batch[0])); // { removed, at }
+      } else if (kind === 'request') {
         await store.appendRequests(batch.flatMap((b) => b.rows));
+        batch.forEach((b) => b.resolve());
       } else {
         await store.append(batch.map((b) => toRow(b.record)));
         if (cache) cache.records.push(...batch.map((b) => b.record)); // 방금 쓴 줄은 캐시에도 바로 넣는다
+        batch.forEach((b) => b.resolve());
       }
-      batch.forEach((b) => b.resolve());
     } catch (err) {
       batch.forEach((b) => b.reject(err));
     }
@@ -538,6 +751,7 @@ const hits = new Map();     // ip → { start, count }   (메모리에만, 1분 
 const badCodes = new Map(); // ip → { start, count }   (메모리에만, 2분 창)
 const perStudent = new Map(); // 학생 ID → { start, count } (메모리에만, 1분 창)
 const requestHits = new Map(); // ip → { start, count }  단어 요청 (메모리에만, 1분 창)
+const planHits = new Map();    // ip → { start, count }  학기 배정 고치기 (메모리에만, 1분 창)
 function bump(map, ip, windowMs) {
   const now = Date.now();
   let h = map.get(ip);
@@ -551,6 +765,7 @@ setInterval(() => {
   for (const [ip, h] of badCodes) if (now - h.start >= CODE_LOCK_MS) badCodes.delete(ip);
   for (const [id, h] of perStudent) if (now - h.start >= 60 * 1000) perStudent.delete(id);
   for (const [ip, h] of requestHits) if (now - h.start >= 60 * 1000) requestHits.delete(ip);
+  for (const [ip, h] of planHits) if (now - h.start >= 60 * 1000) planHits.delete(ip);
 }, 60 * 1000).unref();
 
 function sameCode(a, b) {
@@ -775,6 +990,62 @@ app.post('/api/word-requests/list', requestBody, async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// 학기 배정 고치기 (교사 화면 "단어 목록" — 읽기는 누구나, 고치기는 원본 관리자)
+// ---------------------------------------------------------------------------
+// 고친 값 목록. 기본값(data/word-plan-2022.js)은 화면이 가지고 있고, 여기서는 시트 '배정' 탭에 적힌 고친 값만 준다.
+app.get('/api/word-plan', async (req, res) => {
+  try {
+    const { plan, at } = await getPlan();
+    return res.json({ ok: true, plan: Object.fromEntries(plan), at });
+  } catch (err) {
+    logError('word-plan', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 같은 IP 분당 PLAN_PER_MIN번 (저장·기본값으로를 함께 센다). 통과하면 true, 아니면 응답을 보내고 false
+function planRateOk(req, res) {
+  if (bump(planHits, clientIp(req), 60 * 1000) <= PLAN_PER_MIN) return true;
+  res.set('Retry-After', '60');
+  res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'ip' });
+  return false;
+}
+
+// 고치기: 단어 하나에 한 줄. 같은 단어 줄이 있으면 덮어쓴다. 뜻이 ''이면 기본 뜻을 그대로 쓴다는 뜻.
+app.post('/api/word-plan/save', requestBody, async (req, res) => {
+  if (!planRateOk(req, res)) return undefined;
+  const body = jsonBody(req);
+  if (!body) return res.status(400).json({ ok: false, error: 'BAD_JSON' });
+  if (!teacherOk(req, res, body.code)) return undefined;
+  const { word, set, ko, error, field } = cleanPlanSave(body);
+  if (error) return res.status(400).json({ ok: false, error, field });
+  try {
+    const done = await enqueue({ kind: 'plan', op: 'save', word, set, ko });
+    return res.json({ ok: true, word, set, ko, at: done.at });
+  } catch (err) {
+    logError('word-plan-save', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 기본값으로: 그 단어의 고친 줄을 모두 비운다 → 화면은 data/word-plan-2022.js의 값을 쓴다.
+app.post('/api/word-plan/reset', requestBody, async (req, res) => {
+  if (!planRateOk(req, res)) return undefined;
+  const body = jsonBody(req);
+  if (!body) return res.status(400).json({ ok: false, error: 'BAD_JSON' });
+  if (!teacherOk(req, res, body.code)) return undefined;
+  const word = cleanPlanWord(body.word);
+  if (!REQ_WORD_RE.test(word)) return res.status(400).json({ ok: false, error: 'BAD_VALUE', field: 'word' });
+  try {
+    const done = await enqueue({ kind: 'plan', op: 'reset', word });
+    return res.json({ ok: true, word, removed: done.removed, at: done.at });
+  } catch (err) {
+    logError('word-plan-reset', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
 
 // 본문이 너무 크거나 망가졌을 때
@@ -792,4 +1063,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf, cleanWordRequest, summarizeRequests };
+module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf, cleanWordRequest, summarizeRequests, cleanPlanSave, readPlanRows, planSetOf };
