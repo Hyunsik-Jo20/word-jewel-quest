@@ -34,7 +34,9 @@ class GameApp {
 
         // 기록 보내기 (../js/lib/records.js): 포털이 넘긴 학생 ID(?nick=4-2-07)가 있을 때만.
         // 단독 실행(nick 없음)이면 보내지 않는다
-        this.studentId = this.readStudentId();
+        const student = this.readStudent();
+        this.studentId = student ? student.student : '';
+        this.studentGrade = student ? student.grade : 0; // 시작 단계 고르기(5·6학년 → 31단계)
         this.missionStartedAt = 0;
         this.recordSent = false;
 
@@ -45,20 +47,32 @@ class GameApp {
         this.loadMissionListUI();
         this.bindEvents();
 
-        // 첫 번째 미션으로 시작
-        const firstMission = window.levelManager.missions[0];
+        // 시작 단계: 로그인 학년이 5·6이면 첫 5·6학년 단계(31단계), 그 밖에는(학년을 모르면) 목록의 첫 단계
+        const firstMission = this.startingMission();
         if (firstMission) {
             this.startMission(firstMission.id);
         }
     }
 
-    readStudentId() {
+    // 포털이 넘긴 학생 ID(?nick=5-1-07) → { student, grade, cls, num } | null
+    readStudent() {
         const rec = window.FunEngRecords;
-        if (!rec) return '';
+        if (!rec) return null;
         let nick = '';
         try { nick = new URLSearchParams(window.location.search).get('nick') || ''; } catch (e) { nick = ''; }
-        const s = rec.parseStudent(nick);
-        return s ? s.student : '';
+        return rec.parseStudent(nick) || null;
+    }
+
+    // spec.md 17.4: 5·6학년은 첫 'g56-' 단계(31단계)에서 시작한다. 선생님이 5·6학년 단계를 모두 지웠거나
+    // 선생님 코스만 있으면 첫 단계. 단계 고르기 상자로 어느 단계든 고를 수 있다
+    startingMission() {
+        const mgr = window.levelManager;
+        const missions = mgr.getAllMissions();
+        if (this.studentGrade === 5 || this.studentGrade === 6) {
+            const g56 = missions.find(m => mgr.groupOf(m) === 'g56');
+            if (g56) return g56;
+        }
+        return missions[0];
     }
 
     // 미션 한 판이 끝났을 때(성공·시간 초과) 기록 한 줄. 같은 판은 한 번만 보낸다
@@ -89,15 +103,32 @@ class GameApp {
     loadMissionListUI() {
         if (!this.missionSelector) return;
         this.missionSelector.innerHTML = '';
-        const missions = window.levelManager.getAllMissions();
+        const mgr = window.levelManager;
+        const missions = mgr.getAllMissions();
 
+        // 학년 묶음으로 나눠 보여 준다 (spec.md 17.4). 단계가 없는 묶음은 빼므로, 선생님 코스만 있으면 그 묶음 하나만 보인다
+        const groups = [
+            { key: 'g34', label: '3·4학년 (1~30)', items: [] },
+            { key: 'g56', label: '5·6학년 (31~50)', items: [] },
+            { key: 'custom', label: '선생님 코스', items: [] }
+        ];
         missions.forEach(m => {
-            const opt = document.createElement('option');
-            opt.value = m.id;
-            const diffSymbol = m.difficulty === 'easy' ? '🟢' : m.difficulty === 'medium' ? '🟡' : m.difficulty === 'expert' ? '🟣' : '🔴';
-            const timeInfo = m.timeLimit ? ` [${m.timeLimit}초]` : ' [무제한]';
-            opt.textContent = `${diffSymbol} ${m.name} (${m.words.join(', ')})${timeInfo}`;
-            this.missionSelector.appendChild(opt);
+            const group = groups.find(g => g.key === mgr.groupOf(m)) || groups[2];
+            group.items.push(m);
+        });
+
+        groups.filter(g => g.items.length > 0).forEach(g => {
+            const optgroup = document.createElement('optgroup');
+            optgroup.label = g.label;
+            g.items.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.id;
+                const diffSymbol = m.difficulty === 'easy' ? '🟢' : m.difficulty === 'medium' ? '🟡' : m.difficulty === 'expert' ? '🟣' : '🔴';
+                const timeInfo = m.timeLimit ? ` [${m.timeLimit}초]` : ' [무제한]';
+                opt.textContent = `${diffSymbol} ${m.name} (${m.words.join(', ')})${timeInfo}`;
+                optgroup.appendChild(opt);
+            });
+            this.missionSelector.appendChild(optgroup);
         });
 
         if (this.currentMissionId) {

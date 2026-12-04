@@ -61,13 +61,36 @@ const COMMON_WORD_DICT = {
     'WINTER': '겨울 ⛄',
     'TEACHER': '선생님 🧑‍🏫',
     'ELEPHANT': '코끼리 🐘',
-    'PIZZA': '피자 🍕',
-    'SUMMER': '여름 🏖️',
+    'SUMMER': '여름 🍉',     // 🏖️는 beach의 이모지라 words.js와 맞춤 (spec 17.4)
     'GARDEN': '정원 🌷',
-    'DOCTOR': '의사 🧑‍⚕️'
+    'DOCTOR': '의사 🩺'      // words.js(5-1 doctor)와 같은 이모지
 };
 
-const DEFAULT_PRESETS = [
+// 단어 뜻 찾기 (spec 17.4, spec-teacher-words 9.5 '뜻 보충'):
+// 이 파일의 COMMON_WORD_DICT를 먼저 보고, 없으면 공통 단어 한 겹(../js/lib/words.js)의 meaning(예: '미술 🖼️').
+// 한 겹이나 단어 파일(../memory/words.js)을 못 불러왔으면 '' — 보석 게임은 뜻 없이 그대로 동작한다.
+function wordMeaning(word) {
+    const w = String(word == null ? '' : word).trim().toUpperCase();
+    if (!w) return '';
+    if (Object.prototype.hasOwnProperty.call(COMMON_WORD_DICT, w)) return COMMON_WORD_DICT[w];
+    const fw = window.FunEngWords;
+    if (!fw || typeof fw.meaning !== 'function') return '';
+    try {
+        return String(fw.meaning(w.toLowerCase()) || '');
+    } catch (e) {
+        return '';
+    }
+}
+
+// 단계 이름에 넣을 뜻: '미술 🖼️' → '미술' (끝의 이모지를 뗀다)
+function meaningLabel(meaning) {
+    const parts = String(meaning || '').trim().split(/\s+/).filter(Boolean);
+    while (parts.length > 1 && !/[가-힣A-Za-z0-9]/.test(parts[parts.length - 1])) parts.pop();
+    return parts.join(' ');
+}
+
+// 3·4학년 기본 단계 1~30
+const BASE_PRESETS = [
     // [초급 1~5단계] 3글자 단어 - 6x6 보드, 1~2스왑 바로 완성 (60초)
     {
         id: 'easy-1',
@@ -459,16 +482,118 @@ const DEFAULT_PRESETS = [
     }
 ];
 
+// 5·6학년 기본 단계 31~50 (spec.md 17.4 J2, 부록 C): 5·6학년 단어(../memory/words.js의 5-1~6-2)로 고른 20단계.
+// - 학기마다 5단계, 등급(초급·중급·고급·전문가·마스터)마다 4단계. 설정 칸은 같은 등급 기본 단계(1~30)를 그대로 따른다.
+//   초급 = 1~4단계, 중급 = 6~9단계, 고급 = 11~14단계(한 단어 2개 + 두 단어 2개), 전문가 = 16·17단계(방해 1개, 120초)와
+//   21단계·25단계(방해 2개, 110초, 두 단어), 마스터 = 26~30단계.
+// - 9글자 이상(scientist, restaurant)은 8×8 보드에 들어가지 않아 보석 게임에서만 뺀다.
+// - 한 판의 서로 다른 글자(방해 글자 포함)는 보석 색(board.js CLAY_PALETTE) 수인 12개 이하다. 가장 많은 LEFT+RIGHT가 11개.
+// - id는 'g56-등급-번호'. 기록의 mission 칸 규칙(^[A-Za-z0-9_-]*$, 40자 이하)을 지킨다.
+// - 이름('Level 31: ART (미술)')과 뜻(meanings)은 아래 grade56Preset()이 wordMeaning()으로 채운다.
+const GRADE56_LEVELS = [
+    // [초급 31~34] 3글자 - 6x6 보드, 1번 스왑으로 완성 (60초)
+    { id: 'g56-easy-1', words: ['ART'], difficulty: 'easy', dummyLetters: ['O', 'P'], gridSize: 6, targetSwapDistance: 1, timeLimit: 60,
+      description: 'A, R, T 글자를 연결해 ART를 완성하세요!' },                         // 5-1
+    { id: 'g56-easy-2', words: ['ZOO'], difficulty: 'easy', dummyLetters: ['P', 'X'], gridSize: 6, targetSwapDistance: 1, timeLimit: 60,
+      description: 'O가 두 번! Z, O, O 글자를 연결해 ZOO를 완성하세요!' },             // 5-2
+    { id: 'g56-easy-3', words: ['EAR'], difficulty: 'easy', dummyLetters: ['M', 'S'], gridSize: 6, targetSwapDistance: 1, timeLimit: 60,
+      description: 'E, A, R 글자를 연결해 EAR를 완성하세요!' },                         // 6-1
+    { id: 'g56-easy-4', words: ['SEA'], difficulty: 'easy', dummyLetters: ['B', 'L'], gridSize: 6, targetSwapDistance: 1, timeLimit: 60,
+      description: 'S, E, A 글자를 연결해 SEA를 완성하세요!' },                         // 6-2
+
+    // [중급 35~38] 4글자 - 7x7 보드, 뒤 2글자가 모여 있는 배치 (90초)
+    { id: 'g56-med-1', words: ['MATH'], difficulty: 'medium', dummyLetters: ['O'], gridSize: 7, targetSwapDistance: 2, timeLimit: 90,
+      description: '뒤의 T, H가 모여 있어요. M과 A를 연결해 MATH를 완성하세요!' },     // 5-1
+    { id: 'g56-med-2', words: ['TAXI'], difficulty: 'medium', dummyLetters: ['O'], gridSize: 7, targetSwapDistance: 2, timeLimit: 90,
+      description: 'T-A-X-I 순서로 글자를 모아 TAXI를 완성하세요!' },                  // 5-2
+    { id: 'g56-med-3', words: ['NOSE'], difficulty: 'medium', dummyLetters: ['A'], gridSize: 7, targetSwapDistance: 2, timeLimit: 90,
+      description: 'N-O-S-E 순서로 글자를 모아 NOSE를 완성하세요!' },                  // 6-1
+    { id: 'g56-med-4', words: ['TRIP'], difficulty: 'medium', dummyLetters: ['S'], gridSize: 7, targetSwapDistance: 2, timeLimit: 90,
+      description: 'T-R-I-P 순서로 글자를 모아 TRIP을 완성하세요!' },                  // 6-2
+
+    // [고급 39~42] 5글자 단어 & 두 단어 미션 - 8x8 보드 (120초)
+    { id: 'g56-hard-1', words: ['PIANO'], difficulty: 'hard', dummyLetters: ['S'], gridSize: 8, targetSwapDistance: 3, timeLimit: 120,
+      description: '5글자 단어 PIANO! 차례대로 정렬해 완성하세요.' },                  // 5-1
+    { id: 'g56-hard-2', words: ['BEACH'], difficulty: 'hard', dummyLetters: ['O'], gridSize: 8, targetSwapDistance: 3, timeLimit: 120,
+      description: '5글자 단어 BEACH! B-E-A-C-H 순서로 모아 보세요.' },                // 6-2
+    { id: 'g56-hard-3', words: ['HOT', 'COLD'], difficulty: 'hard', dummyLetters: [], gridSize: 8, targetSwapDistance: 2, timeLimit: 120,
+      description: '반대말 듀얼 미션! HOT과 COLD 두 단어를 모두 완성해 보세요.' },      // 6-1
+    { id: 'g56-hard-4', words: ['BIG', 'SMALL'], difficulty: 'hard', dummyLetters: [], gridSize: 8, targetSwapDistance: 2, timeLimit: 120,
+      description: '반대말 듀얼 미션! BIG과 SMALL 두 단어를 모두 완성해 보세요.' },     // 6-2
+
+    // [전문가 43~46] 6글자 단어 & 두 단어 미션 - 8x8 보드, 방해 보석 1~2개 (110~120초)
+    { id: 'g56-exp-1', words: ['DOCTOR'], difficulty: 'expert', dummyLetters: [], extraDummies: 1, gridSize: 8, targetSwapDistance: 3, timeLimit: 120,
+      description: '6글자 도전! O가 두 번 나오는 DOCTOR를 완성하세요.' },              // 5-1
+    { id: 'g56-exp-2', words: ['GUITAR'], difficulty: 'expert', dummyLetters: [], extraDummies: 1, gridSize: 8, targetSwapDistance: 3, timeLimit: 120,
+      description: '6글자 GUITAR! G-U-I-T-A-R 순서를 잘 보세요.' },                    // 5-1
+    { id: 'g56-exp-3', words: ['BRIDGE'], difficulty: 'expert', dummyLetters: [], extraDummies: 2, gridSize: 8, targetSwapDistance: 3, timeLimit: 110,
+      description: '방해 보석 2개 추가! 6글자 BRIDGE를 완성하세요.' },                 // 5-2
+    { id: 'g56-exp-4', words: ['LEFT', 'RIGHT'], difficulty: 'expert', dummyLetters: [], extraDummies: 2, gridSize: 8, targetSwapDistance: 3, timeLimit: 110,
+      description: '방향 듀얼 미션! LEFT와 RIGHT를 차례로 완성하세요.' },              // 5-2
+
+    // [마스터 47~50] 7~8글자 단어 - 방해 보석 2개, 힌트 보석 1개, 100초
+    { id: 'g56-mst-1', words: ['LIBRARY'], difficulty: 'expert', dummyLetters: [], extraDummies: 2, maxWildcards: 1, gridSize: 8, targetSwapDistance: 3, timeLimit: 100,
+      description: '마스터 단계! 힌트 보석은 1개뿐이에요. LIBRARY를 완성하세요.' },    // 5-2
+    { id: 'g56-mst-2', words: ['EXERCISE'], difficulty: 'expert', dummyLetters: [], extraDummies: 2, maxWildcards: 1, gridSize: 8, targetSwapDistance: 3, timeLimit: 100,
+      description: 'E가 세 번 나오는 8글자 EXERCISE! 힌트 보석 1개로 도전하세요.' },   // 6-1
+    { id: 'g56-mst-3', words: ['UMBRELLA'], difficulty: 'expert', dummyLetters: [], extraDummies: 2, maxWildcards: 1, gridSize: 8, targetSwapDistance: 3, timeLimit: 100,
+      description: 'L이 두 번 나오는 8글자 UMBRELLA를 완성하세요.' },                 // 6-1
+    { id: 'g56-mst-4', words: ['MOUNTAIN'], difficulty: 'expert', dummyLetters: [], extraDummies: 2, maxWildcards: 1, gridSize: 8, targetSwapDistance: 3, timeLimit: 100,
+      description: '최종 보스! 8글자 MOUNTAIN을 완성하면 5·6학년 보석 마스터!' }      // 6-2
+];
+
+// 위 표 한 줄 → 미션 하나 (기본 단계와 같은 모양, 같은 칸 순서)
+function grade56Preset(def, index) {
+    const level = BASE_PRESETS.length + index + 1; // 31~50
+    const words = def.words.slice();
+    const meanings = {};
+    words.forEach(w => { meanings[w] = wordMeaning(w); });
+    let name;
+    if (words.length > 1) {
+        name = `Level ${level}: DUAL [${words.join(' & ')}]`; // 두 단어 단계는 기본 13·14·20·25·28단계와 같은 이름 모양
+    } else {
+        const label = meaningLabel(meanings[words[0]]);
+        name = `Level ${level}: ${words[0]}${label ? ` (${label})` : ''}`;
+    }
+    const mission = { id: def.id, name, difficulty: def.difficulty, words, meanings, dummyLetters: def.dummyLetters.slice() };
+    if (typeof def.extraDummies !== 'undefined') mission.extraDummies = def.extraDummies;
+    if (typeof def.maxWildcards !== 'undefined') mission.maxWildcards = def.maxWildcards;
+    mission.description = def.description;
+    mission.gridSize = def.gridSize;
+    mission.targetSwapDistance = def.targetSwapDistance;
+    mission.timeLimit = def.timeLimit;
+    return mission;
+}
+
+// 기본 단계 전체(1~50): 3·4학년 1~30 다음에 5·6학년 31~50
+const DEFAULT_PRESETS = BASE_PRESETS.concat(GRADE56_LEVELS.map(grade56Preset));
+const GRADE56_PREFIX = 'g56-';
+const CUSTOM_PREFIX = 'custom-';
+
+const DEFAULT_IDS = new Set(DEFAULT_PRESETS.map(m => m.id));
+const clonePresets = list => JSON.parse(JSON.stringify(list));
+
+// 저장된 미션 한 줄이 게임에 쓸 수 있는 모양인가 (단어 목록이 있어야 보드·고르기 상자가 만들어진다)
+function isPlayableMission(m) {
+    return !!m && typeof m === 'object' && Array.isArray(m.words) && m.words.length > 0 &&
+        m.words.every(w => typeof w === 'string' && w.trim() !== '');
+}
+
 class LevelManager {
     constructor() {
         this.storageKey = 'gem_word_missions_v4';
         this.legacyKey = 'gem_word_missions_v3';
+        // 목록을 저장할 때 그때 알던 기본 단계 id 목록. 합치기(mergeDefaults)는 이 목록에 없는 새 기본 단계만 붙인다
+        this.knownKey = 'gem_word_missions_v4_known';
+        // 예전에 지운 기본 단계를 기억하던 키. 이제 knownKey가 대신하므로 읽지 않고, 저장할 때 지운다
+        this.oldRemovedKey = 'gem_word_missions_v4_removed';
         this.missions = this.loadMissions();
     }
 
     loadMissions() {
         try {
             let saved = localStorage.getItem(this.storageKey);
+            let known = saved ? this.readKnown() : null;
             // 예전(v3) 저장본: 선생님이 직접 만든 코스(custom-)가 있을 때만 그대로 이어 씀
             if (!saved) {
                 const legacy = localStorage.getItem(this.legacyKey);
@@ -476,28 +601,70 @@ class LevelManager {
             }
             if (saved) {
                 const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    return parsed;
+                // 망가진 줄(단어 목록 없음 등)은 빼고 쓴다. 쓸 수 있는 줄이 하나도 없으면 기본 단계
+                const list = Array.isArray(parsed) ? parsed.filter(isPlayableMission) : [];
+                if (list.length > 0) {
+                    return this.mergeDefaults(list, known);
                 }
             }
         } catch (e) {
             console.warn('Failed to load levels from storage', e);
         }
-        return JSON.parse(JSON.stringify(DEFAULT_PRESETS));
+        return clonePresets(DEFAULT_PRESETS);
     }
 
+    // 저장된 목록에 새 기본 단계 합치기 (spec.md 17.4)
+    // - 저장할 때 그때 알던 기본 단계 id 목록(knownKey)을 함께 남긴다. 합칠 때는 그 목록에 없는
+    //   기본 단계(그 뒤 업데이트로 새로 생긴 단계)만 기본 순서대로 뒤에 붙인다.
+    //   그래서 선생님이 🗑️ 삭제로 지운 단계나 JSON으로 불러온 짧은 코스에 없는 단계는 되살아나지 않는다.
+    // - 알던 목록 표시가 없는 옛 저장본(v3 포함)은 1~30단계를 알던 것으로 본다 → 31~50단계(g56-)만 붙는다.
+    // - 선생님이 고친 기본 단계는 같은 id가 이미 있으므로 고친 그대로 둔다.
+    // - custom-만 있는 저장본(단계별 단어 코스로 목록을 통째로 바꾼 경우)은 손대지 않는다.
+    // 합친 목록은 바로 저장하지 않는다. 선생님이 목록을 고쳐 저장할 때 함께 저장된다.
+    mergeDefaults(list, known) {
+        const builtinId = id => typeof id === 'string' && id !== '' && !id.startsWith(CUSTOM_PREFIX);
+        if (!list.some(m => builtinId(m.id))) return list;
+        const have = new Set(list.map(m => m.id));
+        const knownIds = new Set(known || BASE_PRESETS.map(m => m.id));
+        const missing = DEFAULT_PRESETS.filter(d => !have.has(d.id) && !knownIds.has(d.id));
+        return missing.length > 0 ? list.concat(clonePresets(missing)) : list;
+    }
+
+    // 저장된 "알던 기본 단계 id 목록". 없거나 망가졌으면 null(= 표시 없는 옛 저장본)
+    readKnown() {
+        try {
+            const list = JSON.parse(localStorage.getItem(this.knownKey));
+            return Array.isArray(list) ? list.filter(id => typeof id === 'string') : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // 목록 저장 = 지금 목록 + 지금 아는 기본 단계 id 전체.
+    // 🗑️ 삭제, JSON 불러오기, 단계별 코스, [기본 세팅으로 복원] 모두 이 함수로 저장하므로
+    // 그 뒤로는 지금 기본 단계가 다시 붙지 않는다(복원은 50단계 전체를 저장).
     saveMissions() {
         try {
             localStorage.setItem(this.storageKey, JSON.stringify(this.missions));
+            localStorage.setItem(this.knownKey, JSON.stringify(DEFAULT_PRESETS.map(m => m.id)));
+            localStorage.removeItem(this.oldRemovedKey);
         } catch (e) {
             console.error('Failed to save levels', e);
         }
     }
 
     resetToDefault() {
-        this.missions = JSON.parse(JSON.stringify(DEFAULT_PRESETS));
+        this.missions = clonePresets(DEFAULT_PRESETS);
         this.saveMissions();
         return this.missions;
+    }
+
+    // 단계 고르기 상자 묶음: 'g34' = 3·4학년 기본 단계(1~30), 'g56' = 5·6학년 기본 단계(31~50, id 'g56-…'),
+    // 'custom' = 선생님 코스(custom-… 또는 기본 단계에 없는 id, 예: 불러온 JSON의 다른 id)
+    groupOf(mission) {
+        const id = mission && typeof mission.id === 'string' ? mission.id : '';
+        if (!DEFAULT_IDS.has(id)) return 'custom';
+        return id.startsWith(GRADE56_PREFIX) ? 'g56' : 'g34';
     }
 
     getMission(id) {
@@ -535,6 +702,7 @@ class LevelManager {
         if (this.missions.length === 0) {
             this.resetToDefault();
         } else {
+            // 저장할 때 알던 기본 단계 목록도 함께 남으므로, 지운 기본 단계는 다음에 열어도 다시 붙지 않는다
             this.saveMissions();
         }
         return this.missions;
@@ -549,7 +717,7 @@ class LevelManager {
         easyWords.forEach(word => {
             const w = word.trim().toUpperCase();
             if (!w) return;
-            const meaning = COMMON_WORD_DICT[w] || `${w}`;
+            const meaning = wordMeaning(w) || w;
             newMissions.push({
                 id: `custom-easy-${levelCounter}`,
                 name: `Level ${levelCounter}: ${w}`,
@@ -569,7 +737,7 @@ class LevelManager {
         medWords.forEach(word => {
             const w = word.trim().toUpperCase();
             if (!w) return;
-            const meaning = COMMON_WORD_DICT[w] || `${w}`;
+            const meaning = wordMeaning(w) || w;
             newMissions.push({
                 id: `custom-med-${levelCounter}`,
                 name: `Level ${levelCounter}: ${w}`,
@@ -593,7 +761,7 @@ class LevelManager {
 
             if (parts.length > 1) {
                 const meanings = {};
-                parts.forEach(p => meanings[p] = COMMON_WORD_DICT[p] || p);
+                parts.forEach(p => meanings[p] = wordMeaning(p) || p);
                 newMissions.push({
                     id: `custom-hard-${levelCounter}`,
                     name: `Level ${levelCounter}: DUAL [${parts.join(' & ')}]`,
@@ -608,7 +776,7 @@ class LevelManager {
                 });
             } else {
                 const w = parts[0];
-                const meaning = COMMON_WORD_DICT[w] || `${w}`;
+                const meaning = wordMeaning(w) || w;
                 newMissions.push({
                     id: `custom-hard-${levelCounter}`,
                     name: `Level ${levelCounter}: ${w}`,

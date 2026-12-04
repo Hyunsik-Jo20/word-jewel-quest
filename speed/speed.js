@@ -8,6 +8,9 @@
 /* ---------- 설정 ---------- */
 const FW = window.FunEngWords || null;
 const SIMILAR = window.LISTEN_SIMILAR || {};       // 5단계 함정 보기: 듣고 쓰기와 같은 '비슷한 철자' 목록
+// 한 문제의 보기에 함께 넣지 않는 짝(listen/similar.js): 헷갈리는 짝(bird·fly 등, spec 17.4 부록 D)과 소리가 같은 짝(right·write 등)
+const CONFUSABLE = Array.isArray(window.WORD_CONFUSABLE) ? window.WORD_CONFUSABLE : [];
+const SOUNDALIKE = Array.isArray(window.LISTEN_SOUNDALIKE) ? window.LISTEN_SOUNDALIKE : [];
 const QZ = window.SpeedQuiz;
 const REC = window.FunEngRecords || null;
 const IMG_DIR = '../memory/images/';
@@ -411,7 +414,7 @@ async function startGame(level) {
   arenaMsg('준비!');
   await Promise.all([preloadSem(st.sem), fontsReady()]);
   if (run !== st.run || st.over) return;
-  st.deal = QZ.createDealer({ level, words: BY_SEM[st.sem], hasImg, voice: voiceOk, similar: similarFor(st.sem) });
+  st.deal = QZ.createDealer({ level, words: BY_SEM[st.sem], hasImg, voice: voiceOk, similar: similarFor(st.sem), confusable: CONFUSABLE, soundalike: SOUNDALIKE });
   setTimeout(() => {
     if (run !== st.run || st.over) return;
     arenaMsg('');

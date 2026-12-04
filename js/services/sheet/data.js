@@ -24,7 +24,8 @@ const FALLBACK_SEMS = ['3-1', '3-2', '4-1', '4-2'];
 const MEMORY_LEVELS = 5; // 카드 뒤집기·듣고 쓰기·스피드 퀴즈 모두 학기마다 5단계
 const MISSED_RE = /^[a-z ,]*$/;
 const MISSED_TOP = 10;
-const JEWEL_MISSIONS = 30;
+// 보석 게임 기본 단계 수 (jewel/js/levels.js): 3·4학년 단계 1~30, 5·6학년 단계 31~50 → 학년 묶음별 전체 단계 30·50
+const JEWEL_MISSIONS = { '3-4': 30, '5-6': 50 };
 
 // ---- 날짜 (모두 한국 시간 기준) ----
 const dayIndex = (ms) => Math.floor((ms + KST) / DAY);
@@ -327,6 +328,14 @@ function gradeSems(grade) {
   return (mine.length ? mine : all).map((x) => x.key);
 }
 
+// 학생 상세의 보석 게임 전체 단계: 학년 묶음별(3·4학년 30, 5·6학년 50). 묶음은 단어 한 겹의 bandOf, 한 겹이 없으면 같은 규칙
+// (5·6 → '5-6', 그 밖 → '3-4')으로 정한다. 최고 단계가 더 크면(선생님 코스 등) studentDetail이 그 값을 쓴다
+function jewelTotal(grade) {
+  const fw = typeof window !== 'undefined' ? window.FunEngWords : null;
+  const band = fw && typeof fw.bandOf === 'function' ? fw.bandOf(grade) : (grade === 5 || grade === 6 ? '5-6' : '3-4');
+  return JEWEL_MISSIONS[band] || JEWEL_MISSIONS['3-4'];
+}
+
 // 학생 한 명의 자세한 기록 (모든 기간·모든 게임)
 export function studentDetail(records, studentId) {
   const list = records.filter((r) => r.student === studentId);
@@ -371,7 +380,7 @@ export function studentDetail(records, studentId) {
     listenPlays: list.filter((r) => r.game === 'listen').length,
     speed,
     speedPlays: list.filter((r) => r.game === 'speed').length,
-    jewel: { best: jewelBest, total: Math.max(JEWEL_MISSIONS, jewelBest) },
+    jewel: { best: jewelBest, total: Math.max(jewelTotal(s.grade), jewelBest) },
     recent: list.slice(-10).reverse().map(pick),
   };
 }

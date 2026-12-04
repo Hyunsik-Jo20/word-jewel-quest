@@ -17,7 +17,11 @@
 
 - 단어: `memory/words.js`의 학기별 20개(3·4학년 3-1~4-2, 5·6학년 5-1~6-2). 시작 화면에서 학년 묶음(**3·4학년 | 5·6학년**, 로그인한 학년이 먼저)과 학기를 고릅니다. 학기 단어를 섞어 한 바퀴씩 냅니다.
 - 그림은 `listen/images.js` 목록(3·4학년 70개, 5·6학년 80개)에 있는 단어만 씁니다. 목록에 없는 단어는 그림 보기·그림 문제로 나오지 않습니다.
-- 오답 보기: 같은 학기의 다른 단어. 함께 나오면 정답이 둘처럼 보이는 짝(bird·fly, bed·bedroom, cloud·rain 그림, run·jump의 '뛰다')은 한 문제에 함께 넣지 않습니다(`quiz.js`의 `CONFUSABLE`). **5단계**는 영어 보기에 철자가 비슷한 **함정 단어**(cat → cap·cut)를 2개까지 섞습니다(`listen/similar.js` 목록을 같이 씀). 3·4학년 학기에서는 5·6학년 단어가 함정으로 나오지 않습니다(bag → big 등은 뺌).
+- 오답 보기: 같은 학기의 다른 단어. **5단계**는 영어 보기에 철자가 비슷한 **함정 단어**(cat → cap·cut)를 2개까지 섞습니다(`listen/similar.js` 목록을 같이 씀). 3·4학년 학기에서는 5·6학년 단어가 함정으로 나오지 않습니다(bag → big 등은 뺌).
+- 정답과 함께 나오면 답이 둘처럼 보이는 단어는 그 문제의 보기(함정·같은 학기 오답 모두)에 넣지 않습니다.
+  - 헷갈리는 짝: bird·fly, bed·bedroom, cloud·rain, run·jump, doctor·nurse, big·tall, sunny·hot 등. 목록은 `listen/similar.js`의 `WORD_CONFUSABLE`이고, `speed.js`가 `ctx.confusable`로 넘깁니다.
+  - 앞부분이 겹치는 단어: singer·sing, artist·art, rainy·rain, eraser·erase, car·carrot(한쪽이 다른 쪽으로 시작).
+  - 소리가 같은 짝: right·write 등(`LISTEN_SOUNDALIKE`, `ctx.soundalike`).
 - 보기 고르기: 터치·클릭, 컴퓨터에서는 숫자 키 **1~4**. 보기마다 번호를 붙여 색만으로 구분하지 않습니다.
 
 ## 단계
@@ -66,4 +70,4 @@
 | `quiz.js` | 문제 만들기·점수 계산(화면과 상관없는 순수 계산, `window.SpeedQuiz`) |
 | `speed.js` | 게임 진행·시계·음성·입력·기록 |
 
-그림 목록은 `../listen/images.js`(그림이 있는 단어), 함정 단어는 `../listen/similar.js`를 그대로 불러 씁니다. 그림 파일은 `../memory/images/영어단어.png`입니다.
+그림 목록은 `../listen/images.js`(그림이 있는 단어), 함정 단어·헷갈리는 짝·소리가 같은 짝은 `../listen/similar.js`를 그대로 불러 씁니다. 그림 파일은 `../memory/images/영어단어.png`입니다.
