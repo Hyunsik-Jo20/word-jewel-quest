@@ -17,7 +17,15 @@
 //   GET  /api/rank?game=memory&sem=3-1       { ok:true, list:[{ student, cleared, total }] } (최대 40명)
 // 게임: memory(카드 뒤집기) | jewel(보석 게임) | listen(듣고 쓰기) | speed(스피드 퀴즈).
 //   listen은 놓친 단어, speed는 틀린 단어를 missed에 함께 보낸다.
-//   GET  /api/health                         { ok:true }   (?sheet=1 을 붙이면 시트 연결까지 확인)
+//   GET  /api/health                         { ok:true, features:['word-requests'] }   (?sheet=1 을 붙이면 시트 연결까지 확인)
+//
+// 단어 요청 (교사 화면 "단어 목록"에서 원본 관리자에게 보내는 영어 단어. 시트 '요청' 탭, 처음 쓸 때 스스로 만든다)
+//   POST /api/word-requests       본문 { words:['penguin', …], note:'', site:'학교사이트주소' }  (교사 코드 없음, 누구나)
+//                                 { ok:true, saved:['penguin'], duplicate:['apple'] }  (같은 사이트·같은 단어는 하루 한 번만 적는다)
+//                                 오류: 400 BAD_JSON·BAD_VALUE(field, word)·BAD_WORD(word), 429 TOO_MANY(scope 'ip'|'ip-day'|'day'), 413 TOO_LARGE
+//   POST /api/word-requests/list  본문 { code }  (교사 코드, 기록 읽기와 같은 잠금)
+//                                 { ok:true, total, words:[{ word, count, sites, first, last, done, notes }] }  많이 요청한 순
+//   학생 정보·교사 코드는 요청에 싣지 않는다. 그림은 받지 않는다(그림은 원본 관리자가 만들어 저장소에 넣는다).
 //
 // 개인정보: 학생은 학년·반·번호(학생 ID)만 받는다. 이름·계정은 받지 않는다.
 //           IP 주소는 빈도 제한에만 메모리에서 잠깐 쓰고 시트·로그에 남기지 않는다.
@@ -46,6 +54,30 @@ const STUDENT_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
 const GAMES = ['memory', 'jewel', 'listen', 'speed'];
 const MISSED_RE = /^[a-z ,]*$/; // 놓친(듣고 쓰기)·틀린(스피드 퀴즈) 단어: 소문자 영어 단어를 , 로 (최대 200자)
 const SEM_GAMES = ['memory', 'listen', 'speed']; // 학기가 꼭 있어야 하는 게임
+
+// ---- 단어 요청 ('요청' 탭) ----
+const FEATURES = ['word-requests']; // 교사 화면이 "이 서버가 단어 요청을 받는지" 알 때 쓴다
+const REQ_TAB = '요청';
+// 열 순서를 바꾸지 않는다. '처리'는 원본 관리자가 시트에서 직접 적는다(반영 / 보류).
+const REQ_HEADER = ['요청때', '단어', '메모', '사이트', '처리'];
+const REQ_LAST_COL = String.fromCharCode(64 + REQ_HEADER.length); // 'E'
+const REQ_WORD_RE = /^[a-z][a-z' -]{0,23}$/; // 소문자 영어로 시작, 24자까지 (twenty-first, ice cream, o'clock)
+const REQ_MAX_WORDS = 20;           // 요청 한 번에 보내는 단어 수
+const REQ_NOTE_MAX = 60;            // 메모(예: 교과서 단원) 글자 수
+const REQ_SITE_MAX = 100;           // 보낸 사이트 주소 글자 수
+const REQ_SITE_RE = /^[a-z0-9.\-/:_~%]*$/;
+const REQ_PER_MIN = 10;             // 같은 IP 분당 요청 수
+const REQ_DAY_MAX = 500;            // 서버 전체 하루(한국 시간) 받는 단어 수
+const REQ_IP_DAY_MAX = 100;         // 같은 IP 하루 받는 단어 수 (학교는 IP 하나를 함께 씀)
+const REQ_BODY_LIMIT = '4kb';
+const BAD_CHARS_RE = /[<>\u0000-\u001f\u007f]/; // < > 와 제어 문자는 받지 않는다
+// 짧은 금지어 목록(전부 막을 수는 없다. 최종 확인은 원본 관리자가 한다). 교사 화면 js/services/sheet/words.js에도 같은 영어 목록이 있다.
+const BAN_EN_EXACT = ['fuck', 'fucker', 'fucking', 'shit', 'bitch', 'bastard', 'asshole', 'dick', 'cock', 'pussy', 'cunt',
+  'slut', 'whore', 'porn', 'porno', 'sex', 'sexy', 'nude', 'naked', 'penis', 'vagina', 'boob', 'boobs', 'crap', 'piss',
+  'fag', 'faggot', 'nigger', 'nigga', 'retard', 'damn', 'wtf', 'stfu'];
+const BAN_EN_PART = ['fuck', 'shit', 'bitch', 'cunt', 'porn', 'nigg', 'whore', 'slut', 'faggot'];
+const BAN_KO_PART = ['씨발', '시발', '씨바', '씨빨', 'ㅅㅂ', 'ㅆㅂ', '병신', '븅신', '빙신', 'ㅂㅅ', '개새', '좆', '존나', '졸라',
+  '지랄', '염병', '미친놈', '미친년', '썅', '니미', '느금', '엠창', '닥쳐', '섹스', '야동', '창녀', '개년', '개놈', '애미', '애비'];
 
 // ---------------------------------------------------------------------------
 // 값 다듬기
@@ -159,14 +191,90 @@ function fromRow(row) {
 }
 
 // ---------------------------------------------------------------------------
+// 단어 요청: 값 다듬기
+// ---------------------------------------------------------------------------
+// 영어 단어 하나: 앞뒤 빈칸을 지우고, 가운데 빈칸은 한 칸으로, 소문자로
+const cleanReqWord = (v) => String(v).trim().replace(/\s+/g, ' ').toLowerCase();
+
+function hasBannedWord(word) {
+  return word.split(/[^a-z]+/).some((w) => w && BAN_EN_EXACT.includes(w))
+    || BAN_EN_PART.some((w) => word.replace(/[^a-z]/g, '').includes(w));
+}
+function hasBannedText(text) {
+  const flat = String(text || '').toLowerCase().replace(/\s+/g, '');
+  if (BAN_KO_PART.some((w) => flat.includes(w)) || BAN_EN_PART.some((w) => flat.includes(w))) return true;
+  return String(text || '').toLowerCase().split(/[^a-z]+/).some((w) => w && BAN_EN_EXACT.includes(w));
+}
+
+// 들어온 단어 요청(JSON) 검사 → { words, note, site } | { error, field, word? }
+function cleanWordRequest(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'BAD_VALUE', field: 'body' };
+  if (!Array.isArray(body.words) || body.words.length < 1 || body.words.length > REQ_MAX_WORDS) {
+    return { error: 'BAD_VALUE', field: 'words', max: REQ_MAX_WORDS };
+  }
+  const words = [];
+  for (const raw of body.words) {
+    if (typeof raw !== 'string') return { error: 'BAD_VALUE', field: 'words' };
+    const w = cleanReqWord(raw);
+    if (!REQ_WORD_RE.test(w)) return { error: 'BAD_VALUE', field: 'words', word: w.slice(0, 24) };
+    if (hasBannedWord(w)) return { error: 'BAD_WORD', field: 'words', word: w };
+    if (!words.includes(w)) words.push(w);
+  }
+  const note = body.note === undefined || body.note === null ? '' : body.note;
+  if (typeof note !== 'string') return { error: 'BAD_VALUE', field: 'note' };
+  const noteText = note.trim();
+  if (noteText.length > REQ_NOTE_MAX || BAD_CHARS_RE.test(noteText)) return { error: 'BAD_VALUE', field: 'note' };
+  if (hasBannedText(noteText)) return { error: 'BAD_WORD', field: 'note' };
+  const site = body.site === undefined || body.site === null ? '' : body.site;
+  if (typeof site !== 'string') return { error: 'BAD_VALUE', field: 'site' };
+  const siteText = site.trim().toLowerCase();
+  if (siteText.length > REQ_SITE_MAX || !REQ_SITE_RE.test(siteText)) return { error: 'BAD_VALUE', field: 'site' };
+  return { words, note: noteText, site: siteText };
+}
+
+// '요청' 탭 줄들 → 단어별 모음 [{ word, count, sites, first, last, done, notes }] (많이 요청한 순)
+// done: 그 단어 줄 가운데 '처리' 칸에 '반영'이 하나라도 있으면 '반영', 없고 '보류'가 있으면 '보류', 그 밖에 적힌 값이 있으면 마지막 값
+function summarizeRequests(rows) {
+  const byWord = new Map();
+  let total = 0;
+  for (const row of rows || []) {
+    if (!Array.isArray(row)) continue;
+    const word = cleanReqWord(row[1] == null ? '' : row[1]);
+    if (!REQ_WORD_RE.test(word)) continue;
+    const at = toIso(row[0]);
+    const note = String(row[2] == null ? '' : row[2]).trim().slice(0, REQ_NOTE_MAX);
+    const site = String(row[3] == null ? '' : row[3]).trim().toLowerCase().slice(0, REQ_SITE_MAX);
+    const mark = String(row[4] == null ? '' : row[4]).trim().slice(0, 20);
+    total += 1;
+    let x = byWord.get(word);
+    if (!x) { x = { word, count: 0, sites: new Set(), first: '', last: '', marks: [], notes: [] }; byWord.set(word, x); }
+    x.count += 1;
+    x.sites.add(site);
+    if (at && (!x.first || at < x.first)) x.first = at;
+    if (at && (!x.last || at > x.last)) x.last = at;
+    if (mark) x.marks.push(mark);
+    if (note && !BAD_CHARS_RE.test(note)) x.notes.push(note);
+  }
+  const words = [...byWord.values()].map((x) => {
+    const done = x.marks.includes('반영') ? '반영' : x.marks.includes('보류') ? '보류' : (x.marks[x.marks.length - 1] || '');
+    const notes = [...new Set(x.notes.slice().reverse())].slice(0, 3); // 최근 메모 3개까지
+    return { word: x.word, count: x.count, sites: x.sites.size, first: x.first, last: x.last, done, notes };
+  }).sort((a, b) => b.count - a.count || (b.last > a.last ? 1 : b.last < a.last ? -1 : 0) || a.word.localeCompare(b.word));
+  return { total, words: words.slice(0, 1000) };
+}
+
+// ---------------------------------------------------------------------------
 // 저장소: 구글 시트 (또는 시험용 메모리)
 // ---------------------------------------------------------------------------
 function createMemoryStore() {
   const rows = [];
+  const requestRows = []; // '요청' 탭 2행부터
   return {
     kind: 'memory',
     async append(newRows) { rows.push(...newRows.map((r) => r.slice())); },
     async readRows() { return rows.map((r) => r.slice()); },
+    async appendRequests(newRows) { requestRows.push(...newRows.map((r) => r.slice())); },
+    async readRequestRows() { return requestRows.map((r) => r.slice()); },
   };
 }
 
@@ -230,6 +338,35 @@ function createSheetStore() {
     return ready;
   }
 
+  // 처음 단어 요청을 쓰거나 읽을 때 한 번: '요청' 탭과 머리글이 없으면 만든다. ('기록' 탭은 건드리지 않는다)
+  let requestReady = null;
+  const requestRange = (a1) => `'${REQ_TAB}'!${a1}`;
+  function ensureRequestTab() {
+    if (!requestReady) {
+      requestReady = (async () => {
+        const sheets = api();
+        const meta = await sheets.spreadsheets.get({ spreadsheetId: SHEET_ID, fields: 'sheets.properties.title' });
+        const titles = (meta.data.sheets || []).map((s) => s.properties && s.properties.title);
+        if (!titles.includes(REQ_TAB)) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SHEET_ID,
+            requestBody: { requests: [{ addSheet: { properties: { title: REQ_TAB, gridProperties: { frozenRowCount: 1 } } } }] },
+          });
+        }
+        const head = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: requestRange(`A1:${REQ_LAST_COL}1`) });
+        const first = (head.data.values && head.data.values[0]) || [];
+        if (first.length < REQ_HEADER.length) {
+          const from = String.fromCharCode(65 + first.length);
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID, range: requestRange(`${from}1:${REQ_LAST_COL}1`), valueInputOption: 'RAW',
+            requestBody: { values: [REQ_HEADER.slice(first.length)] },
+          });
+        }
+      })().catch((err) => { requestReady = null; throw err; });
+    }
+    return requestReady;
+  }
+
   return {
     kind: 'sheet',
     async append(newRows) {
@@ -244,6 +381,23 @@ function createSheetStore() {
       await ensureTab();
       const res = await api().spreadsheets.values.get({
         spreadsheetId: SHEET_ID, range: range(`A2:${LAST_COL}`),
+        valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'FORMATTED_STRING',
+      });
+      return res.data.values || [];
+    },
+
+    // ---- '요청' 탭 (단어 요청) ----
+    async appendRequests(newRows) {
+      await ensureRequestTab();
+      await api().spreadsheets.values.append({
+        spreadsheetId: SHEET_ID, range: requestRange(`A:${REQ_LAST_COL}`), valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+        requestBody: { values: newRows },
+      });
+    },
+    async readRequestRows() {
+      await ensureRequestTab();
+      const res = await api().spreadsheets.values.get({
+        spreadsheetId: SHEET_ID, range: requestRange(`A2:${REQ_LAST_COL}`),
         valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'FORMATTED_STRING',
       });
       return res.data.values || [];
@@ -271,25 +425,40 @@ async function getRecords() {
 }
 
 // ---- 쓰기: 들어온 기록을 모아 한 번에 시트에 붙인다 ----
-const waiting = [];   // [{ record, resolve, reject }]
+// 단어 요청 줄('요청' 탭)도 같은 줄을 1.1초 간격으로 거친다(서비스 계정 하나가 쓰기 한도를 함께 쓴다).
+// 한 번에는 같은 종류(기록 / 요청)끼리만 묶어 쓴다.
+const waiting = [];   // [{ kind:'record', record, resolve, reject }] 또는 [{ kind:'request', rows, resolve, reject }]
 let writing = null;
 let lastWrite = 0;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
-function saveRecord(record) {
+function enqueue(item) {
   return new Promise((resolve, reject) => {
-    waiting.push({ record, resolve, reject });
+    waiting.push({ ...item, resolve, reject });
     if (!writing) writing = writeLoop().finally(() => { writing = null; });
   });
+}
+function saveRecord(record) {
+  return enqueue({ kind: 'record', record });
+}
+function saveRequestRows(rows) {
+  return enqueue({ kind: 'request', rows });
 }
 async function writeLoop() {
   while (waiting.length) {
     const gap = lastWrite + WRITE_GAP_MS - Date.now();
     if (gap > 0) await sleep(gap);
-    const batch = waiting.splice(0, 500);
+    const kind = waiting[0].kind;
+    let n = 0;
+    while (n < waiting.length && n < 500 && waiting[n].kind === kind) n += 1;
+    const batch = waiting.splice(0, n);
     try {
-      await store.append(batch.map((b) => toRow(b.record)));
-      if (cache) cache.records.push(...batch.map((b) => b.record)); // 방금 쓴 줄은 캐시에도 바로 넣는다
+      if (kind === 'request') {
+        await store.appendRequests(batch.flatMap((b) => b.rows));
+      } else {
+        await store.append(batch.map((b) => toRow(b.record)));
+        if (cache) cache.records.push(...batch.map((b) => b.record)); // 방금 쓴 줄은 캐시에도 바로 넣는다
+      }
       batch.forEach((b) => b.resolve());
     } catch (err) {
       batch.forEach((b) => b.reject(err));
@@ -297,6 +466,18 @@ async function writeLoop() {
     lastWrite = Date.now();
   }
 }
+
+// ---- 단어 요청: 하루 한도와 같은 사이트·같은 단어 거르기 (메모리에만, 한국 시간 날짜가 바뀌면 비운다) ----
+// 서버가 다시 켜지면(Cloud Run이 잠들었다 깨면) 처음부터 센다.
+// perIp: 같은 인터넷(IP) 하루 단어 수. 한 곳이 서버 전체 하루 한도를 혼자 다 쓰지 못하게 한다.
+//        IP는 그대로 두지 않고 해시 앞부분만 열쇠로 쓴다(시트·로그에 남기지 않음).
+let reqDay = { day: '', count: 0, seen: new Set(), perIp: new Map() }; // seen: '사이트|단어'
+function requestDay() {
+  const day = kstText(Date.now()).slice(0, 10);
+  if (reqDay.day !== day) reqDay = { day, count: 0, seen: new Set(), perIp: new Map() };
+  return reqDay;
+}
+const ipKey = (ip) => crypto.createHash('sha256').update(String(ip)).digest('base64').slice(0, 16);
 
 // 같은 기록이 두 번 오면(인터넷이 느려 게임이 다시 보낸 경우) 한 번만 적는다
 const seenRids = new Map(); // rid → 받은 시각
@@ -356,6 +537,7 @@ function clientIp(req) {
 const hits = new Map();     // ip → { start, count }   (메모리에만, 1분 창)
 const badCodes = new Map(); // ip → { start, count }   (메모리에만, 2분 창)
 const perStudent = new Map(); // 학생 ID → { start, count } (메모리에만, 1분 창)
+const requestHits = new Map(); // ip → { start, count }  단어 요청 (메모리에만, 1분 창)
 function bump(map, ip, windowMs) {
   const now = Date.now();
   let h = map.get(ip);
@@ -368,12 +550,44 @@ setInterval(() => {
   for (const [ip, h] of hits) if (now - h.start >= 60 * 1000) hits.delete(ip);
   for (const [ip, h] of badCodes) if (now - h.start >= CODE_LOCK_MS) badCodes.delete(ip);
   for (const [id, h] of perStudent) if (now - h.start >= 60 * 1000) perStudent.delete(id);
+  for (const [ip, h] of requestHits) if (now - h.start >= 60 * 1000) requestHits.delete(ip);
 }, 60 * 1000).unref();
 
 function sameCode(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
   const hb = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+
+// POST 본문으로 받은 교사 코드 확인. 기록 읽기(/api/records)와 같은 잠금(badCodes)을 쓴다.
+// 통과하면 true, 아니면 응답을 보내고 false
+function teacherOk(req, res, code) {
+  const ip = clientIp(req);
+  const fails = badCodes.get(ip);
+  if (fails && fails.count >= 10 && Date.now() - fails.start < CODE_LOCK_MS) {
+    res.status(429).json({ ok: false, error: 'TOO_MANY' });
+    return false;
+  }
+  if (!TEACHER_CODE) {
+    res.status(500).json({ ok: false, error: 'NOT_CONFIGURED' });
+    return false;
+  }
+  const value = typeof code === 'string' ? code.trim() : '';
+  if (!value || !sameCode(value, TEACHER_CODE)) {
+    bump(badCodes, ip, CODE_LOCK_MS);
+    res.status(401).json({ ok: false, error: 'BAD_CODE' });
+    return false;
+  }
+  return true;
+}
+
+// text/plain 본문(JSON 글자) → 객체 | null
+function jsonBody(req) {
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { return null; }
+  }
+  return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
 function errorCode(err) {
@@ -419,10 +633,10 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', async (req, res) => {
-  if (req.query.sheet !== '1') return res.json({ ok: true });
+  if (req.query.sheet !== '1') return res.json({ ok: true, features: FEATURES });
   try {
     const records = await getRecords();
-    return res.json({ ok: true, store: store.kind, rows: records.length });
+    return res.json({ ok: true, features: FEATURES, store: store.kind, rows: records.length });
   } catch (err) {
     logError('health', err);
     return res.status(500).json({ ok: false, error: errorCode(err), message: String(err.message || '') });
@@ -500,6 +714,67 @@ app.get('/api/rank', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// 단어 요청 (교사 화면 "단어 목록" → 원본 관리자)
+// ---------------------------------------------------------------------------
+const requestBody = express.text({ type: () => true, limit: REQ_BODY_LIMIT });
+
+// 단어 요청 받기. 교사 코드 없이 누구나 보낼 수 있으므로 빈도·하루 한도(IP별·서버 전체)로 막는다. 단어마다 '요청' 탭에 한 줄.
+app.post('/api/word-requests', requestBody, async (req, res) => {
+  const ip = clientIp(req);
+  if (bump(requestHits, ip, 60 * 1000) > REQ_PER_MIN) {
+    res.set('Retry-After', '60');
+    return res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'ip' });
+  }
+  const body = jsonBody(req);
+  if (!body) return res.status(400).json({ ok: false, error: 'BAD_JSON' });
+  const { words, note, site, error, ...detail } = cleanWordRequest(body);
+  if (error) return res.status(400).json({ ok: false, error, ...detail });
+  const day = requestDay();
+  const fresh = words.filter((w) => !day.seen.has(`${site}|${w}`));
+  const duplicate = words.filter((w) => !fresh.includes(w));
+  if (!fresh.length) return res.json({ ok: true, saved: [], duplicate });
+  const key = ipKey(ip);
+  const ipUsed = day.perIp.get(key) || 0;
+  if (ipUsed + fresh.length > REQ_IP_DAY_MAX) {
+    return res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'ip-day' });
+  }
+  if (day.count + fresh.length > REQ_DAY_MAX) {
+    return res.status(429).json({ ok: false, error: 'TOO_MANY', scope: 'day' });
+  }
+  // 먼저 세어 두고(동시에 온 요청이 한도를 넘지 않게), 쓰기에 실패하면 되돌린다
+  day.count += fresh.length;
+  day.perIp.set(key, ipUsed + fresh.length);
+  fresh.forEach((w) => day.seen.add(`${site}|${w}`));
+  const at = kstText(Date.now());
+  try {
+    await saveRequestRows(fresh.map((w) => [at, w, note, site, '']));
+    return res.json({ ok: true, saved: fresh, duplicate });
+  } catch (err) {
+    if (reqDay === day) {
+      day.count = Math.max(0, day.count - fresh.length);
+      day.perIp.set(key, Math.max(0, (day.perIp.get(key) || 0) - fresh.length));
+      fresh.forEach((w) => day.seen.delete(`${site}|${w}`));
+    }
+    logError('word-requests', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 받은 요청 모아 보기 (교사 코드 필요 — 원본 관리자용)
+app.post('/api/word-requests/list', requestBody, async (req, res) => {
+  const body = jsonBody(req);
+  if (!body) return res.status(400).json({ ok: false, error: 'BAD_JSON' });
+  if (!teacherOk(req, res, body.code)) return undefined;
+  try {
+    const { total, words } = summarizeRequests(await store.readRequestRows());
+    return res.json({ ok: true, total, words });
+  } catch (err) {
+    logError('word-requests-list', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
 
 // 본문이 너무 크거나 망가졌을 때
@@ -517,4 +792,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf };
+module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf, cleanWordRequest, summarizeRequests };

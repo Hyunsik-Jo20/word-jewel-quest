@@ -13,5 +13,8 @@ window.FUNENG_CONFIG = {
   SCHOOL_NAME: "",          // 화면에 보일 학교 이름(선택)
   GRADES: [3, 4, 5, 6],     // 로그인 화면 학년 선택지
   MAX_CLASS: 12,            // 반 선택지 1..MAX_CLASS
-  MAX_NUMBER: 40            // 번호 선택지 1..MAX_NUMBER
+  MAX_NUMBER: 40,           // 번호 선택지 1..MAX_NUMBER
+  // 단어 요청을 받는 원본 서버 주소입니다. 바꾸지 마세요(학생 기록은 보내지 않습니다).
+  // 교사 화면 "단어 목록"에서 고른 영어 단어만 이 주소로 보냅니다. 비워 두면("") 요청 기능이 꺼집니다.
+  WORD_REQUEST_URL: "https://fun-english-record-server.ai.studio"
 };

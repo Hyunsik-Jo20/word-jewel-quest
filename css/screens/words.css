@@ -1,0 +1,183 @@
+/* ===== 단어 목록 (#/words, js/screens/words.js) =====
+   Clay 파스텔(design/DESIGN.md, css/clay-theme.css)을 따른다. 색은 토큰(var)을 쓰고, 경고·성공 글자색만 흰 바탕 대비 4.5:1 이상으로 따로 둔다.
+   묶음 단추(.chips · .fchip), 제목(.h-lg · .sec-head · .sec-title)은 대시보드(css/screens/dashboard.css) 것을 함께 쓴다.
+   799줄 표는 넓은 화면에서 표, 640px 이하에서는 줄마다 두 줄 격자로 바꿔 옆으로 넘치지 않게 한다. */
+.words{--warn-ink:#8a4b00; /* 경고 글자: 흰 바탕 대비 6.9:1 */
+  --bad-ink:#b3123f;      /* 오류 글자: 흰 바탕 대비 6.4:1 */
+  --ok-ink:#11643d;       /* 성공 글자: 흰 바탕 대비 7.4:1 */
+  --pick-bg:#f3efff;      /* 고른 줄 */
+  flex:1;width:100%;max-width:1280px;margin:0 auto;padding:28px var(--gut) 64px}
+.words--req{padding-bottom:0} /* 아래 요청 막대가 바닥까지 */
+
+/* 머리 */
+.words__head{margin-bottom:16px}
+.words__sub{display:inline-block;font-size:.55em;color:var(--ink-2);vertical-align:.15em}
+.words__lead{max-width:72ch;margin-top:8px;font-weight:600;color:var(--ink-2)}
+.words__count{font-weight:700;font-size:14px;color:var(--ink-2)}
+.words__hint{margin-bottom:12px;font-weight:600;font-size:14px;color:var(--ink-2);line-height:1.55}
+
+/* 상태 안내 */
+.wnote{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 16px;padding:12px 16px;border-radius:18px;background:var(--paper-3);font-weight:600;line-height:1.5}
+.wnote>span:not(.spin){flex:1;min-width:min(200px,100%)}
+.wnote .i{flex:none}
+.wnote--warn{background:color-mix(in srgb,var(--yellow) 24%,#fff)}
+.wreq-off{margin-top:24px}
+.spin.is-on{display:inline-block;vertical-align:-3px}
+.wempty{padding:18px;border:2px dashed var(--line-c);border-radius:18px;font-weight:600;color:var(--ink-2);text-align:center;line-height:1.55}
+
+/* 요약 */
+.wsum{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}
+.wsum li{display:inline-flex;align-items:baseline;gap:8px;padding:8px 16px;border:var(--line);border-radius:999px;background:var(--paper-2);box-shadow:var(--hs-1);font-weight:700;color:var(--ink-2)}
+.wsum b{font:700 22px/1 var(--f-dot);color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* 묶음·찾기 */
+.wtools{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-bottom:10px;padding:12px 16px;border:var(--line);border-radius:22px;background:var(--paper-2);box-shadow:var(--hs-1)}
+.wsearch{flex:1;min-width:min(240px,100%)}
+.wsearch .input{min-height:48px;padding:8px 14px;font-size:16px}
+
+/* 첫 글자 바로가기 (스크롤해도 위에 붙어 있음) */
+.waz{position:sticky;top:0;z-index:3;margin:0 calc(var(--gut) * -1) 6px;padding:6px var(--gut);background:var(--paper);box-shadow:0 2px 0 var(--line-c)}
+.waz__row{display:flex;flex-wrap:wrap;gap:4px}
+.waz__b{flex:none;min-width:40px;min-height:40px;padding:0 4px;border:2px solid var(--line-c);border-radius:12px;background:#fff;color:var(--ink);font:600 17px/1 var(--f-dot);cursor:pointer}
+.waz__b:not(:disabled):active{transform:translateY(2px)}
+.waz__b:disabled{opacity:.35;cursor:default}
+@media (hover:hover){.waz__b:not(:disabled):hover{border-color:var(--cobalt)}}
+
+/* 표 */
+.wcount{margin:4px 0 8px;font-weight:700;font-size:14px;color:var(--ink-2)}
+.wtable{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:var(--line);border-radius:18px;background:var(--paper-2);overflow:hidden;font-size:15px}
+.wtable th{padding:8px 10px;border-bottom:var(--line);background:var(--paper);color:var(--ink-2);font-size:13px;font-weight:700;text-align:left;white-space:nowrap}
+.wtable td{padding:6px 10px;border-bottom:2px solid var(--paper-3);font-weight:600;vertical-align:middle}
+.wtable tbody tr:last-child td{border-bottom:0}
+.wtable tbody tr{scroll-margin-top:76px}
+th.wt-n{width:64px}
+th.wt-set{width:136px}
+th.wt-ko{width:26%}
+th.wt-img{width:96px}
+th.wt-pick{width:64px;text-align:center}
+td.wt-pick{text-align:center}
+.wt-n{font:600 14px/1 var(--f-dot);color:var(--ink-3);font-variant-numeric:tabular-nums}
+.wt-head{font:600 18px/1.3 var(--f-dot);overflow-wrap:anywhere}
+.wt-rel{display:block;font:500 13px/1.3 var(--f-dot);color:var(--ink-2);overflow-wrap:anywhere}
+.wt-ko{color:var(--ink-2);overflow-wrap:anywhere}
+.wt-en[tabindex]:focus{outline:3px solid var(--cobalt);outline-offset:-3px}
+.wtable tr.is-picked,.wtable tr.is-picked>td{background:var(--pick-bg)}
+.wtable tr.is-jump,.wtable tr.is-jump>td{animation:wjump 1.6s ease-out}
+@keyframes wjump{from{background:color-mix(in srgb,var(--yellow) 45%,#fff)}}
+
+/* 학기 꼬리표 (3·4학년 노랑, 5·6학년 라벤더, 미배정 점선) */
+.wset{display:inline-flex;align-items:center;margin:2px 4px 2px 0;padding:2px 10px;border-radius:999px;background:var(--paper-3);color:var(--ink);font:600 13px/1.4 var(--f-dot);white-space:nowrap}
+.wset--34{background:#fdecc4}
+.wset--56{background:#e6defe}
+.wset--none{padding:0 8px;border:2px dashed var(--line-c);background:transparent;color:var(--ink-3);font:700 12px/1.6 var(--f-body)}
+.wimg{font-size:13px;font-weight:700;color:var(--ink-3);white-space:nowrap}
+.wimg--yes{color:var(--ok-ink)}
+.wtag{display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;border-radius:999px;background:var(--paper-3);color:var(--ink);font:700 12px/1.2 var(--f-body);white-space:nowrap}
+.wtag--ok,.wtag--done{background:#dff5ea;color:var(--ok-ink)}
+
+/* 고르기 칸 (누르는 영역 44×44) */
+.wpick{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;cursor:pointer;vertical-align:middle}
+.wpick input{width:22px;height:22px;margin:0;accent-color:var(--cobalt);cursor:pointer}
+.wpick:focus-within{outline:3px solid var(--cobalt);outline-offset:-2px}
+@media (pointer:fine) and (min-width:641px){.wpick{width:36px;height:36px}} /* 마우스로 쓰는 넓은 화면은 줄을 낮게 */
+
+/* 교육과정 목록 밖 게임 단어 */
+.wout{margin-top:28px;padding:18px 20px;border:var(--line);border-radius:22px;background:var(--paper-2);box-shadow:var(--hs-1)}
+.wout__list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.wout__item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;padding:8px 12px;border:var(--line);border-radius:16px;background:var(--paper-dim)}
+.wout__en{font:600 17px/1.3 var(--f-dot);overflow-wrap:anywhere}
+.wout__ko{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--ink-2)}
+
+/* 받은 요청 보기 (원본 관리자) */
+.wadmin{margin:0 0 16px;border:var(--line);border-radius:22px;background:var(--paper-2);box-shadow:var(--hs-1)}
+.wadmin summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 18px;font:400 19px/1.25 var(--f-title);cursor:pointer;list-style:none}
+.wadmin summary::-webkit-details-marker{display:none}
+.wadmin summary .i{flex:none;color:var(--cobalt)}
+.wadmin summary small{font:600 13px/1 var(--f-body);color:var(--ink-2)}
+.wadmin summary::after{content:"";flex:none;width:10px;height:10px;margin-left:auto;border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg) translateY(-3px)}
+.wadmin[open] summary::after{transform:rotate(-135deg) translateY(-3px)}
+.wadmin__body{padding:0 18px 16px}
+.wadmin__top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.wadmin__wrap{overflow-x:auto;border:var(--line);border-radius:16px}
+.wadmin__tbl{width:100%;min-width:620px;border-collapse:collapse;font-size:14px}
+.wadmin__tbl th{padding:6px 10px;background:var(--paper);color:var(--ink-2);font-size:13px;font-weight:700;text-align:left;white-space:nowrap}
+.wadmin__tbl td{padding:6px 10px;border-top:2px solid var(--paper-3);font-weight:600;vertical-align:top}
+.wadmin__en{font:600 16px/1.3 var(--f-dot)}
+.wadmin__note{display:block;max-width:32ch;font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
+
+/* 요청 막대 (화면 아래에 붙음) */
+.wreq{position:sticky;bottom:0;z-index:5;display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2.2fr) auto;grid-template-areas:"sel fields send" "msg msg msg";align-items:end;gap:6px 16px;margin:24px calc(var(--gut) * -1) 0;padding:12px var(--gut) 14px;border-radius:22px 22px 0 0;background:var(--paper-2);box-shadow:0 -2px 0 var(--line-c),0 -10px 24px rgba(31,37,71,.08)}
+.wreq__sel{grid-area:sel;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;align-self:center}
+.wreq__count{font-weight:700;white-space:nowrap}
+.wreq__count b{font:700 22px/1 var(--f-dot)}
+.wreq__list{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 14px/1.4 var(--f-dot);color:var(--ink-2)}
+.wreq__list:empty{display:none}
+.wreq__clear{min-height:36px;padding:4px 12px;font-size:14px}
+.wreq__fields{grid-area:fields;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:0 14px;min-width:0}
+.wreq__field{gap:2px;margin-bottom:0}
+.wreq__field label{font-size:14px}
+.wreq__field label small{font-weight:600;color:var(--ink-2)}
+.wreq__field .input{min-height:46px;padding:8px 12px;font-size:16px}
+.wreq__more{grid-area:more;display:none}
+.wreq__send{grid-area:send}
+.wreq__send[aria-busy="true"] .i{display:none}
+.wreq__send:disabled{opacity:.6;cursor:progress}
+.wreq__msg{grid-area:msg;font-weight:700;font-size:14px;line-height:1.45}
+.wreq__msg:empty{display:none}
+.wreq__msg.is-ok{color:var(--ok-ink)}
+.wreq__msg.is-bad{color:var(--bad-ink)}
+.wreq__msg.is-busy{color:var(--ink-2)}
+
+@media (prefers-reduced-motion:reduce){
+  .wtable tr.is-jump,.wtable tr.is-jump>td{animation:none;background:color-mix(in srgb,var(--yellow) 30%,#fff)}
+}
+
+/* ===== 반응형 (430px에서도 옆으로 넘치지 않게) ===== */
+@media (max-width:1000px){
+  .wreq{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"sel more send" "fields fields fields" "msg msg msg";align-items:center}
+  .wreq__more{display:inline-flex}
+  .wreq__more[aria-expanded="true"]{background:var(--paper-3)!important}
+  .wreq__fields{display:none}
+  .wreq__fields.is-open{display:grid}
+}
+@media (max-width:640px){
+  .words{padding-top:20px}
+  .words--req{padding-bottom:0}
+  .wsum li{padding:6px 12px}
+  .wsum b{font-size:19px}
+  .wtools{padding:10px 12px}
+  .wtools .fchip{padding:6px 12px}
+  .waz__row{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:2px}
+  .waz__b{min-width:44px;min-height:44px}
+  /* 표 → 줄마다 격자: [번호][영어 ………][학기][그림][고르기] / [ ][뜻(배정 단어만)] */
+  .wtable{font-size:14px;border-radius:16px}
+  .wtable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .wtable tbody tr{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;grid-template-areas:"n en set img" ". ko ko ko";align-items:center;gap:0 8px;padding:6px 10px;border-bottom:2px solid var(--paper-3)}
+  .wtable--pick tbody tr{grid-template-columns:28px minmax(0,1fr) auto auto 44px;grid-template-areas:"n en set img pick" ". ko ko ko pick"}
+  .wtable tbody tr:last-child{border-bottom:0}
+  .wtable td{display:block;min-width:0;padding:0;border:0}
+  .wtable td.wt-ko:empty{display:none}
+  .wtable tr.is-jump>td,.wtable tr.is-picked>td{animation:none;background:transparent} /* 줄 전체(tr)만 칠한다 */
+  .wset{margin:0}
+  td.wt-n{grid-area:n;font-size:13px}
+  td.wt-en{grid-area:en}
+  td.wt-set{grid-area:set}
+  td.wt-ko{grid-area:ko;font-size:13px}
+  td.wt-img{grid-area:img}
+  td.wt-pick{grid-area:pick}
+  .wt-head{font-size:17px}
+  .wout{padding:14px}
+  .wout__list{grid-template-columns:minmax(0,1fr)}
+  .wadmin summary{padding:8px 14px}
+  .wadmin__body{padding:0 14px 14px}
+  .wreq__fields.is-open{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:480px){
+  .wreq{gap:6px 8px}
+  .wreq__send .i,.wreq__more-x,.wreq__clear-t{display:none}
+  .wreq__clear{min-width:36px;padding:4px 8px}
+  .wreq__send,.wreq__more{padding:8px 12px}
+}
+
+/* 게임 단어가 파생형·복합어일 때 (예: teach ← teacher) */
+.wt-form { display: block; font-size: .78em; opacity: .75; }

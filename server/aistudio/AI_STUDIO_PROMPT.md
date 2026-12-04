@@ -5,6 +5,14 @@
 > 2. 같은 메시지 맨 끝에, 이 폴더의 `server.js` 파일 내용 **전체**를 이어서 붙여 넣고 보냅니다.
 > 3. 서비스 계정 키, 시트 ID, 교사 코드 같은 **비밀값은 채팅창에 쓰지 않습니다.** 설정(Settings) → Secrets 에만 넣습니다.
 > 4. 이미 만든 서버에 **듣고 쓰기(listen)·스피드 퀴즈(speed)를 더할 때**는 [설정_안내.md](설정_안내.md)의 "듣고 쓰기·스피드 퀴즈를 더할 때 다시 배포하기" 절을 따르세요(새로 만들 필요 없음, 한 번만 하면 됨).
+> 5. **단어 요청**(교사 화면 "단어 목록"에서 원본 관리자에게 영어 단어 보내기)은 **원본 서버만** 받으면 됩니다. 복제한 학교는 이 기능 때문에 서버를 다시 배포하지 않아도 됩니다. 원본 관리자는 [설정_안내.md](설정_안내.md)의 "단어 요청 받기" 절을 따르세요.
+>
+> **만든 뒤 코드(Code) 보기에서 확인할 것**
+> - 기록 경로 5개: `POST /api/record`, `GET /api/records`, `GET /api/player`, `GET /api/rank`, `GET /api/health`
+> - 단어 요청 경로 2개: `POST /api/word-requests`, `POST /api/word-requests/list`
+> - `/api/health` 응답에 `features: ['word-requests']`가 있는지
+> - `/api/word-requests/list`는 교사 코드를 **주소(?code=)가 아니라 POST 본문**에서 읽는지
+> - 시트 탭 `기록`(열 15개)·`요청`(열 5개) 머리글과 Secrets 이름 3개가 그대로인지, 코드에 비밀값이 적혀 있지 않은지
 
 --- 여기부터 복사 ---
 
@@ -31,7 +39,7 @@
 | `GET /api/records?code=교사코드` | 전체 기록 | `{ ok:true, records:[...] }` / 코드가 틀리면 401 `{ ok:false, error:'BAD_CODE' }` |
 | `GET /api/player?student=4-2-07&game=memory` | 그 학생의 진행(학기별 깬 단계·단계별 최고 점수, 성공한 기록만). game은 `memory`·`listen`·`speed` | `{ ok:true, progress:{ '3-1':{ cleared:3, best:{ 1:점수 } } } }` |
 | `GET /api/rank?game=memory&sem=3-1` | 순위(단계별 최고 점수의 합 순, 최대 40명) | `{ ok:true, list:[{ student, cleared, total }] }` |
-| `GET /api/health` | 연결 확인 (`?sheet=1`이면 시트까지 확인) | `{ ok:true }` |
+| `GET /api/health` | 연결 확인 (`?sheet=1`이면 시트까지 확인). `features`로 교사 화면이 이 서버가 단어 요청을 받는지 안다 | `{ ok:true, features:['word-requests'] }` |
 
 기록 한 줄(JSON):
 ```json
@@ -53,12 +61,27 @@
 - 쓰기는 `valueInputOption: 'RAW'` (`3-1`이 날짜로, `=`로 시작하는 글자가 수식으로 바뀌지 않게).
 - 읽기 API는 시트를 30초에 한 번만 읽고(캐시), 쓰기는 들어온 기록을 모아 1.1초에 한 번씩 붙여(구글 시트 쓰기 한도 분당 60번).
 
+## 단어 요청 (시트 `요청` 탭)
+교사 화면 "단어 목록"에서 선생님들이 게임에 넣고 싶은 영어 단어를 **단어만** 보낸다(그림·학생 정보·교사 코드는 보내지 않음). 원본 관리자가 시트에서 모아 보고 처리한다. POST 본문은 기록과 같이 `Content-Type: text/plain;charset=utf-8`의 JSON 글자, 크기는 4KB까지.
+
+| 요청 | 교사 코드 | 하는 일 | 응답 |
+|---|---|---|---|
+| `POST /api/word-requests` | 필요 없음(누구나) | 본문 `{ words:['penguin', …], note:'', site:'teacher.github.io/fun-english/' }`. 단어마다 `요청` 탭에 한 줄 | `{ ok:true, saved:[…], duplicate:[…] }` / 400 `BAD_JSON`·`BAD_VALUE`(+`field`·`word`)·`BAD_WORD`, 429 `TOO_MANY`(+`scope` `'ip'`·`'ip-day'`·`'day'`), 413 `TOO_LARGE` |
+| `POST /api/word-requests/list` | 본문 `{ code }` | 받은 요청을 단어별로 모은다(많이 요청한 순) | `{ ok:true, total, words:[{ word, count, sites, first, last, done, notes }] }` / 401 `BAD_CODE` |
+
+- 첫 요청 때 `요청` 탭이 없으면 만들고, 1행에 머리글을 넣어: `요청때, 단어, 메모, 사이트, 처리`
+- 검사: `words`는 1~20개, 앞뒤 빈칸을 지우고 소문자로 바꾼 뒤 `^[a-z][a-z' -]{0,23}$`, 같은 단어는 하나로. `note`는 0~60자, `<`·`>`·제어 문자는 받지 않음. `site`는 0~100자, 소문자로 바꾼 뒤 `^[a-z0-9.\-/:_~%]*$`. 짧은 금지어 목록(영어·한글)에 걸리면 `BAD_WORD`.
+- 한도: 같은 IP 분당 10번·하루 100단어(넘으면 429 `scope:'ip-day'`, IP는 해시로만 메모리에 둔다), 서버 전체 하루(한국 시간) 500단어, 본문 4KB. 같은 `site`+단어는 하루 한 번만 적고 나머지는 `ok:true`로 `duplicate`에 넣어 돌려준다(메모리에만 기억).
+- 시간은 한국 시간 `2026-12-04 09:12:00`, `처리` 칸은 비워 두고(관리자가 `반영`/`보류`를 적음), 쓰기는 `valueInputOption: 'RAW'`.
+- 요청 줄도 기록과 **같은 쓰기 줄(1.1초 간격)** 을 거친다(서비스 계정 하나가 쓰기 한도를 함께 쓰므로). 한 번에는 같은 탭 줄끼리만 묶어 쓴다.
+- `done`: 그 단어 줄의 `처리` 칸에 `반영`이 하나라도 있으면 `반영`, 없고 `보류`가 있으면 `보류`. `notes`는 최근 메모 3개까지.
+
 ## 보호
 - 접속 IP는 `X-Forwarded-For`의 **맨 끝** 값을 쓴다(맨 앞은 위조 가능). 같은 IP 분당 600번(RATE_LIMIT_PER_MIN) 넘으면 429 `{ ok:false, error:'TOO_MANY' }` (`/api/health`는 제외). 학생 한 명(학생 ID)은 기록을 분당 30줄까지.
-- 교사 코드를 같은 IP에서 10번 틀리면 2분 동안 429(학교는 IP를 함께 쓰므로 짧게).
+- 교사 코드를 같은 IP에서 10번 틀리면 2분 동안 429(학교는 IP를 함께 쓰므로 짧게). 기록 읽기와 받은 요청 보기가 이 잠금을 함께 쓴다.
 - 교사 코드 비교는 시간 차 공격을 막는 방식(timingSafeEqual)으로.
 
-다 만들면 Secrets에 넣어야 할 값 이름 3개를 다시 알려 주고, 배포(Publish) 뒤 `주소/api/health`가 `{"ok":true}`를 돌려주는지 확인하는 방법을 알려 줘.
+다 만들면 Secrets에 넣어야 할 값 이름 3개를 다시 알려 주고, 배포(Publish) 뒤 `주소/api/health`가 `{"ok":true,"features":["word-requests"]}`를 돌려주는지 확인하는 방법을 알려 줘. 기록 경로 5개와 단어 요청 경로 2개가 모두 있는지도 목록으로 확인해 줘.
 
 아래가 server.js 내용이야:
 

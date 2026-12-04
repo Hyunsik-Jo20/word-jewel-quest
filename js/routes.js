@@ -7,6 +7,7 @@ import * as teacherLogin from './screens/teacher-login.js';
 import * as select from './screens/select.js';
 import * as play from './screens/play.js';
 import * as dashboard from './screens/dashboard.js';
+import * as words from './screens/words.js';
 import * as lost from './screens/lost.js';
 
 export const routes = [
@@ -19,6 +20,8 @@ export const routes = [
   // 게임이 틀리거나 없으면 길을 잃었어요
   { path: '/play/:game', screen: play, role: 'student', params: { game: GAME_IDS } },
   { path: '/dashboard', screen: dashboard, role: 'teacher' },
+  // 단어 목록: 교육과정 권장 단어 799개 + 원본에 단어 요청하기 (교사만)
+  { path: '/words', screen: words, role: 'teacher' },
 ];
 
 // 그 밖의 모든 주소 + 데이터를 못 불러왔을 때의 오류 화면
