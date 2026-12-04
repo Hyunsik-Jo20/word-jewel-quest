@@ -3,6 +3,9 @@
 //   같은 학기 단어를 먼저 쓰고(모자라면 다른 학기), listen/similar.js의 '비슷한 철자 단어'를 섞는다.
 // - 그림·한글 뭉치 오답: 같은 학기의 다른 단어(그림은 그림 파일이 있는 단어만).
 // - 동시에 떠 있는 두 뭉치의 정답이 앞부분이 겹치면(bed·bedroom, car·carrot) 짧은 쪽이 먼저 터져 버리므로 함께 내지 않는다.
+// - 답과 소리가 똑같은 단어(listen/similar.js의 LISTEN_SOUNDALIKE: right–write 등)는 영어 뭉치 오답으로 넣지 않는다(spec 17.4).
+// - 비슷한 철자 목록의 단어 중 그 학기 오답 후보 범위(FunEngWords.poolKeys) 밖 학기의 단어는 keepInPool로 뺀다.
+//   예: 3-1 bag의 big(6-2)은 3·4학년 학기 문제에 나오지 않는다.
 (function (global) {
   'use strict';
 
@@ -46,6 +49,31 @@
     return a === b || a.startsWith(b) || b.startsWith(a);
   }
 
+  // 두 단어가 소리가 똑같은 짝인가 (listen/similar.js의 window.LISTEN_SOUNDALIKE, 부를 때마다 읽는다)
+  // 소리가 같으면 학생이 들은 대로 써도 어느 쪽이 답인지 알 수 없으므로 오답으로 넣지 않는다
+  // 대소문자·앞뒤 빈칸은 무시한다(선생님이 ['Right', 'Write']로 적어도 막힘)
+  const norm = (v) => String(v == null ? '' : v).toLowerCase().trim();
+  function soundalike(a, b) {
+    a = norm(a); b = norm(b);
+    if (!a || !b) return false;
+    const pairs = Array.isArray(global.LISTEN_SOUNDALIKE) ? global.LISTEN_SOUNDALIKE : [];
+    return pairs.some((p) => {
+      if (!Array.isArray(p)) return false;
+      const x = norm(p[0]), y = norm(p[1]);
+      return (x === a && y === b) || (x === b && y === a);
+    });
+  }
+
+  // 비슷한 철자 목록에서 오답 후보 범위 밖 학기의 단어를 뺀다 (spec 17.4 학년 묶음 규칙)
+  // words: 단어 목록, pool: { '3-1': [...] }(이 학기의 오답 후보 학기), semOf(word): 그 단어가 있는 학기, 학기 단어가 아니면 ''
+  // 학기 단어가 아닌 단어(look·boot 등)는 그대로 둔다
+  function keepInPool(words, pool, semOf) {
+    return (words || []).filter((w) => {
+      const s = semOf(String(w || '').toLowerCase().trim());
+      return !s || Object.prototype.hasOwnProperty.call(pool || {}, s);
+    });
+  }
+
   // 영어 뭉치 오답 count개
   // answer: 정답 영어, sem: 학기, bySem: { '3-1': ['book', ...] }, curated: similar.js 목록, rnd: 난수
   function englishDistractors(answer, sem, bySem, curated, count, rnd) {
@@ -53,7 +81,7 @@
     const pool = new Map(); // 단어 → 점수
     const add = (word, bonus) => {
       const w = String(word || '').toLowerCase().trim();
-      if (!/^[a-z]+$/.test(w) || w === answer) return;
+      if (!/^[a-z]+$/.test(w) || w === answer || soundalike(answer, w)) return; // 소리가 같은 짝(right–write)은 건너뜀
       const s = distance(answer, w) + bonus;
       if (!pool.has(w) || pool.get(w) > s) pool.set(w, s);
     };
@@ -93,6 +121,6 @@
   }
 
   global.ListenPick = Object.freeze({
-    shuffle, editDistance, distance, conflicts, englishDistractors, otherWords, buildPlan, letterHint,
+    shuffle, editDistance, distance, conflicts, soundalike, keepInPool, englishDistractors, otherWords, buildPlan, letterHint,
   });
 })(typeof window !== 'undefined' ? window : globalThis);
