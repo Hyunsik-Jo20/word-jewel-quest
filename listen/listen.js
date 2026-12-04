@@ -1,8 +1,10 @@
 // 듣고 쓰기 (Listen & Type) — spec 15장, instructions/07-build-listen-type.md
 // 하늘에서 비슷한 단어 3~4장이 한 줄(뭉치)로 내려오고, 정답 영어 단어를 음성으로 읽어 준다.
 // 들은 영어 단어를 쓰면 그 뭉치가 한꺼번에 터진다. 바닥에 닿으면 하트 -1.
-// 불러오는 순서: ../config.js → ../js/lib/records.js → ../memory/words.js → similar.js → images.js → ../js/lib/words.js → pick.js → 이 파일
+// 불러오는 순서: ../config.js → ../js/lib/records.js → ../memory/words.js → similar.js → images.js → ../data/word-plan-2022.js → ../js/lib/words.js → pick.js → 이 파일
 // 단어·학기 목록·그림 있음 표시는 공통 단어 한 겹(window.FunEngWords)에서만 읽는다(spec 17.2). words.js·images.js를 직접 읽지 않는다.
+// 학기 단어 = 게임 단어 20개 + 계획 단어(FunEngWords.ready({ plan:true }), spec 18장). 계획 단어가 든 학기는 ⌈n/3⌉을 그림 뭉치로,
+// 나머지는 학기 전체에서 음성 + 한글 뭉치(뜻) 또는 영어 뭉치로 낸다. config.js GAME_WORDS "game"이면 예전과 같다.
 (function () {
 'use strict';
 
@@ -46,22 +48,26 @@ function icon(id, cls) {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /* ---------- 단어 (FunEngWords.ready() 뒤에 buildWords()로 만든다) ---------- */
-const INFO = {};       // 영어 → { en, ko, sem }
+const INFO = {};       // 영어 → { en, ko, sem, origin:'builtin'|'teacher'|'plan' }
 const EN_BY_SEM = {};  // 학기 → ['book', ...]
 let SETS = [];         // [{ key:'3-1', grade, term, band:'3-4', count, color:'yellow' }] 학기 순서대로
 function buildWords() {
   SETS = FW ? FW.sets() : [];
   SETS.forEach(({ key: sem }) => {
     EN_BY_SEM[sem] = [];
-    FW.list(sem).forEach(({ en, ko }) => {
+    FW.list(sem).forEach(({ en, ko, origin }) => {
       const w = String(en).toLowerCase().trim();
       if (!/^[a-z]+$/.test(w)) return;
-      INFO[w] = { en: w, ko: String(ko || ''), sem };
+      INFO[w] = { en: w, ko: String(ko || ''), sem, origin: origin || 'builtin' };
       EN_BY_SEM[sem].push(w);
     });
   });
 }
 const wordsOf = (sem) => (EN_BY_SEM[sem] || []).map((en) => INFO[en]);
+// 이 학기에 계획 단어가 들어 있는가 (GAME_WORDS "game"이거나 계획 파일을 못 불러왔으면 false → 예전 문제 고르기)
+const hasPlan = (sem) => (EN_BY_SEM[sem] || []).some((en) => INFO[en].origin === 'plan');
+// 두 단어의 뜻이 겹치는가 (FunEngWords.sameMeaning: 쉼표로 나눈 조각 중 하나라도 같음). 한글 뭉치에 함께 넣지 않는다
+const sameKo = (a, b) => !!(FW && typeof FW.sameMeaning === 'function' && INFO[a] && INFO[b] && FW.sameMeaning(INFO[a].ko, INFO[b].ko));
 const setKeys = () => SETS.map((s) => s.key);
 const setOf = (key) => SETS.find((s) => s.key === key) || null;
 const bandName = (band) => String(band).replace('-', '·') + '학년'; // '3-4' → '3·4학년'
@@ -73,8 +79,10 @@ function poolOf(sem) {
   (FW ? FW.poolKeys(sem) : setKeys()).forEach((k) => { if (EN_BY_SEM[k]) out[k] = EN_BY_SEM[k]; });
   return out;
 }
-// 비슷한 철자 단어(similar.js)도 같은 범위로 거른다: 3·4학년 학기 문제에 5·6학년 단어(bag → big 등)가 나오지 않게
-const semOfWord = (w) => (Object.prototype.hasOwnProperty.call(INFO, w) ? INFO[w].sem : '');
+// 비슷한 철자 단어(similar.js)도 같은 범위로 거른다: 3·4학년 학기 문제에 5·6학년 단어(bag → big 등)가 나오지 않게.
+// 학기는 게임 단어(기본·선생님)의 학기만 본다. 계획 단어는 ''(학기 단어가 아닌 단어처럼 그대로 둠): 계획 학기로 거르면
+// 3·4학년 목록에서 chair → hair(6-1 계획), window → wind(6-1 계획) 같은 함정 30개가 빠지기 때문(spec-plan-words-games 3.2)
+const semOfWord = (w) => (Object.prototype.hasOwnProperty.call(INFO, w) && INFO[w].origin !== 'plan' ? INFO[w].sem : '');
 const curatedOf = (en, pool) => PICK.keepInPool(SIMILAR[en], pool, semOfWord);
 
 /* ---------- 포털에서 넘겨받는 값: ?nick=4-2-07&practice=1&sfx=0 (이름은 받지 않음) ---------- */
@@ -415,7 +423,10 @@ async function startGame(level) {
   skyMsg('준비!');
   await Promise.all([preloadSem(st.sem), fontsReady()]);
   if (run !== st.run || st.over) return;
-  st.plan = PICK.buildPlan(wordsOf(st.sem), cfg.n, (en) => canPic(en, st.sem, cfg.cards));
+  const picOk = (en) => canPic(en, st.sem, cfg.cards);
+  st.plan = hasPlan(st.sem) && PICK.buildPlanShare
+    ? PICK.buildPlanShare(wordsOf(st.sem), cfg.n, picOk)   // 계획 단어 포함: ⌈n/3⌉ 그림 뭉치 + 나머지 영어·한글
+    : PICK.buildPlan(wordsOf(st.sem), cfg.n, picOk);       // 게임 단어만(예전과 같음)
   layout();
   updateHud();
   setTimeout(() => {
@@ -508,7 +519,7 @@ function makeBunch(entry) {
   let others;
   if (type === 'en') others = PICK.englishDistractors(w.en, st.sem, st.pool, curatedOf(w.en, st.pool), n - 1);
   else if (type === 'pic') others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1, hasImg);
-  else others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1);
+  else others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1, (x) => !sameKo(w.en, x)); // 뜻이 겹치는 단어(look·see)는 빼고
   const options = PICK.shuffle([w.en, ...others]);
 
   const b = { en: w.en, type, p: 0, h: 0, state: 'fall', midSaid: false, hinted: false, el: null };
@@ -581,7 +592,20 @@ function fitBunch(b) {
       const longest = Math.max(...text.split(' ').map((s) => textW(s, font)));
       const two = Math.min(aw / longest * 100, ah / 2.5);                       // 두 줄로
       const size = one >= Math.min(26, ah * 0.6) ? Math.min(one, ah * 0.62, 34) : Math.max(two, Math.min(one, 34));
-      ko.style.fontSize = Math.round(clamp(size, 15, 34)) + 'px';
+      let fs = Math.round(clamp(size, 15, 34));
+      ko.style.fontSize = fs + 'px';
+      // 계획 단어의 긴 뜻(8~10자, 원본 관리자가 고친 뜻 20자까지, Review 2026-12-04): 낱말이 셋 이상이면 세 줄이 되거나
+      // 빈칸 없는 긴 낱말이 카드 밖으로 나갈 수 있다. 그때만 아무 데서나 줄을 바꾸고 카드에 들어갈 때까지 줄인다(최소 10px).
+      // 게임 단어 뜻(5자까지)은 위 크기 그대로(넘치지 않으므로 아래를 건너뜀)
+      ko.style.overflowWrap = ''; ko.style.lineHeight = '';
+      const cs = getComputedStyle(card);   // 카드 안쪽(여백을 뺀) 크기와 비교. offset 크기는 변형(transform)의 영향을 받지 않는다
+      const iw = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const ih = card.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const over = () => ko.offsetWidth > iw + 0.5 || ko.offsetHeight > ih + 0.5;
+      if (over()) {
+        ko.style.overflowWrap = 'anywhere'; ko.style.lineHeight = '1.05';
+        while (fs > 10 && over()) { fs -= 1; ko.style.fontSize = fs + 'px'; }
+      }
     }
   });
 }
@@ -875,8 +899,8 @@ $('#menu-btn').addEventListener('click', () => { renderStart(); show('s-start');
 
 /* ---------- 시작 ---------- */
 document.addEventListener('pointerdown', () => audio(), { once: true });
-// 단어 한 겹이 준비된 뒤(선생님 추가 단어까지 합친 뒤) 단어 목록·학기 단추를 만든다
-Promise.resolve(FW && FW.ready()).catch(() => {}).then(() => {
+// 단어 한 겹이 준비된 뒤(계획 단어까지 합친 뒤, 최대 약 3초) 단어 목록·학기 단추를 만든다
+Promise.resolve(FW && FW.ready({ plan: true })).catch(() => {}).then(() => {
   buildWords();
   initSel();
   renderStart();

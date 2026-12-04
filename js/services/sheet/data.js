@@ -26,6 +26,8 @@ const MISSED_RE = /^[a-z ,]*$/;
 const MISSED_TOP = 10;
 // 보석 게임 기본 단계 수 (jewel/js/levels.js): 3·4학년 단계 1~30, 5·6학년 단계 31~50 → 학년 묶음별 전체 단계 30·50
 const JEWEL_MISSIONS = { '3-4': 30, '5-6': 50 };
+// 보석 학기 코스(jewel/js/levels.js buildSemesterCourse, spec.md 18장): 학기마다 10단계. 기록은 sem이 학기, level이 코스 안 순서(1~10)
+const JEWEL_COURSE_LEVELS = 10;
 
 // ---- 날짜 (모두 한국 시간 기준) ----
 const dayIndex = (ms) => Math.floor((ms + KST) / DAY);
@@ -199,6 +201,7 @@ function groupByStudent(records) {
 }
 
 // 그 학생의 모든 기록에서 본 진행 (카드 뒤집기·듣고 쓰기·스피드 퀴즈 최고 학기·단계, 보석 최고 미션)
+// 보석 최고 미션은 기본 코스 기록(sem '')만 센다. 학기 코스 1~10단계가 기본 1~10단계와 섞이지 않게
 function progressOf(all) {
   let memory = null;
   let listen = null;
@@ -209,7 +212,7 @@ function progressOf(all) {
     if (r.game === 'memory' && r.sem) memory = betterMemory(memory, { sem: r.sem, level: r.level });
     if (r.game === 'listen' && r.sem) listen = betterMemory(listen, { sem: r.sem, level: r.level });
     if (r.game === 'speed' && r.sem) speed = betterMemory(speed, { sem: r.sem, level: r.level });
-    if (r.game === 'jewel') jewel = Math.max(jewel, r.level);
+    if (r.game === 'jewel' && !r.sem) jewel = Math.max(jewel, r.level);
   }
   return { memory, listen, speed, jewel: jewel || null };
 }
@@ -363,7 +366,15 @@ export function studentDetail(records, studentId) {
       .reduce((m, r) => Math.max(m, r.level), 0)),
     plays: list.filter((r) => r.game === 'speed' && r.sem === sem).length,
   }));
-  const jewelBest = list.filter((r) => r.game === 'jewel' && r.cleared).reduce((m, r) => Math.max(m, r.level), 0);
+  // 보석 기본 코스(sem '')의 최고 미션. 학기 코스 기록은 아래 jewelCourse로 따로(학기마다 깬 최고 단계·판 수, 기록이 있는 학기만)
+  const jewelBest = list.filter((r) => r.game === 'jewel' && !r.sem && r.cleared).reduce((m, r) => Math.max(m, r.level), 0);
+  const jewelSems = [...new Set(list.filter((r) => r.game === 'jewel' && r.sem).map((r) => r.sem))].sort();
+  const jewelCourse = jewelSems.map((sem) => ({
+    sem,
+    cleared: Math.min(JEWEL_COURSE_LEVELS, list.filter((r) => r.game === 'jewel' && r.sem === sem && r.cleared)
+      .reduce((m, r) => Math.max(m, r.level), 0)),
+    plays: list.filter((r) => r.game === 'jewel' && r.sem === sem).length,
+  }));
   const pick = (r) => ({
     t: r.t, ts: r.ts, game: r.game, sem: r.sem, level: r.level, mission: r.mission, words: r.words,
     score: r.score, cleared: r.cleared, seconds: r.seconds, moves: r.moves, missed: r.missed,
@@ -381,6 +392,8 @@ export function studentDetail(records, studentId) {
     speed,
     speedPlays: list.filter((r) => r.game === 'speed').length,
     jewel: { best: jewelBest, total: Math.max(jewelTotal(s.grade), jewelBest) },
+    jewelCourse,
+    jewelCourseLevels: JEWEL_COURSE_LEVELS,
     recent: list.slice(-10).reverse().map(pick),
   };
 }

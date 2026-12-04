@@ -14,6 +14,10 @@ window.FUNENG_CONFIG = {
   GRADES: [3, 4, 5, 6],     // 로그인 화면 학년 선택지
   MAX_CLASS: 12,            // 반 선택지 1..MAX_CLASS
   MAX_NUMBER: 40,           // 번호 선택지 1..MAX_NUMBER
+  // 게임 4종이 쓸 단어. "plan"(기본): 학기마다 게임 단어 20개 + 교육과정 계획 단어(data/word-plan-2022.js, 원본 관리자가 고친 값 포함)
+  //   = 학기당 약 90~110개. 그림이 없는 단어는 카드 뒤집기 소리 카드·듣고 쓰기·스피드 퀴즈 글자 문제로 나와요.
+  // "game": 예전처럼 게임 단어(memory/words.js) 학기당 20개만 씁니다.
+  GAME_WORDS: "plan",
   // 단어 요청을 받는 원본 서버 주소입니다. 바꾸지 마세요(학생 기록은 보내지 않습니다).
   // 교사 화면 "단어 목록"에서 고른 영어 단어만 이 주소로 보냅니다. 비워 두면("") 요청 기능이 꺼집니다.
   WORD_REQUEST_URL: "https://fun-english-record-server.ai.studio"

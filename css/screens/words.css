@@ -99,6 +99,8 @@ td.wt-pick{text-align:center}
 .wset--p34{border-color:#f1cf86;background:#fffaf0}
 .wset--p56{border-color:#c9b8fb;background:#faf7ff}
 .wfix{display:inline-flex;align-items:center;margin:2px 4px 2px 0;padding:1px 7px;border-radius:999px;background:#e5efff;color:#1d4f91;font:700 11px/1.5 var(--f-body);white-space:nowrap}
+/* 게임에 넣지 않는 계획 단어 (js/lib/words.js planRule R1·R3·R4·R5): 회색 점선 꼬리표 */
+.wskip{display:inline-flex;align-items:center;margin:2px 4px 2px 0;padding:0 7px;border:1.5px dashed #b9b2cf;border-radius:999px;background:var(--paper);color:var(--ink-2);font:700 11px/1.5 var(--f-body);white-space:nowrap}
 /* 원본 관리자: 학기 칸 전체가 고치기 단추 */
 .wset-btn{display:inline-flex;flex-wrap:wrap;align-items:center;min-height:36px;margin:-2px 0;padding:1px 6px 1px 2px;border:2px solid transparent;border-radius:12px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .wset-btn__pen{margin-left:2px;font-size:14px;line-height:1;color:var(--cobalt)}

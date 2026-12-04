@@ -4,6 +4,8 @@
 // - 정답과 함께 나오면 답이 둘처럼 보이는 단어는 그 문제의 보기(함정·같은 학기 오답 모두)에 넣지 않는다(spec 17.4):
 //   헷갈리는 짝(ctx.confusable), 소리가 같은 짝(ctx.soundalike), 앞부분이 겹치는 단어(singer·sing, eraser·erase).
 // - 같은 학기 단어를 섞어 한 바퀴씩 낸다(직전과 같은 단어는 나오지 않음).
+// - 계획 단어까지 합친 학기(spec 18장, docs/plans/spec-plan-words-games.md 3.3): 뜻이 겹치는 단어(ctx.sameKo, look·see)도 보기에
+//   함께 넣지 않고, 문제는 "그림 단어 덱"과 "나머지 덱"에서 3문제마다 1문제를 그림 단어로 낸다(ctx.picShare).
 (function (global) {
   'use strict';
 
@@ -51,22 +53,34 @@
   // ---- 문제 ----
   // ctx = { level, words:[{ en, ko }](같은 학기), hasImg(en), voice():영어 음성이 있는가, similar:{ en:[비슷한 철자] },
   //         confusable:[[영어, 영어]](헷갈리는 짝, listen/similar.js의 WORD_CONFUSABLE), soundalike:[[영어, 영어]](소리가 같은 짝,
-  //         LISTEN_SOUNDALIKE), rnd }  — confusable·soundalike가 없으면 빈 목록으로 본다
+  //         LISTEN_SOUNDALIKE), sameKo(a, b):뜻이 겹치는가(speed.js가 FunEngWords.sameMeaning으로 넘김), picShare:그림 단어 몫 쓰기,
+  //         rnd }  — confusable·soundalike가 없으면 빈 목록, sameKo가 없으면 겹치지 않는 것으로 본다
   const cfgOf = (ctx) => LEVELS[ctx.level] || LEVELS[1];
   const norm = (v) => String(v == null ? '' : v).toLowerCase().trim();
-  // a·b가 짝 목록(pairs)에 있는 짝인가 (순서·대소문자·앞뒤 빈칸 무시)
+  // a·b가 짝 목록(pairs)에 있는 짝인가 (순서·대소문자·앞뒤 빈칸 무시). 짝 목록마다 'x|y' Set을 한 번만 만든다(문제마다 약 100단어를 검사)
+  const pairSets = new WeakMap();
+  function pairSet(pairs) {
+    let set = pairSets.get(pairs);
+    if (!set) {
+      set = new Set();
+      pairs.forEach((p) => {
+        if (!Array.isArray(p)) return;
+        const x = norm(p[0]), y = norm(p[1]);
+        set.add(x + '|' + y); set.add(y + '|' + x);
+      });
+      pairSets.set(pairs, set);
+    }
+    return set;
+  }
   function paired(pairs, a, b) {
     if (!Array.isArray(pairs)) return false;
-    return pairs.some((p) => {
-      if (!Array.isArray(p)) return false;
-      const x = norm(p[0]), y = norm(p[1]);
-      return (x === a && y === b) || (x === b && y === a);
-    });
+    return pairSet(pairs).has(a + '|' + b);
   }
   // 앞부분이 겹치는가: 한쪽이 다른 쪽으로 시작한다 (singer·sing, artist·art, rainy·rain, eraser·erase, car·carrot)
   const overlap = (a, b) => a.startsWith(b) || b.startsWith(a);
-  // 정답 en의 보기에 w를 넣으면 안 되는가: 같은 단어, 앞부분 겹침, 헷갈리는 짝, 소리가 같은 짝 (함께 나오면 정답이 둘처럼 보인다)
-  const clash = (en, w, ctx) => w === en || overlap(en, w) || paired(ctx.confusable, en, w) || paired(ctx.soundalike, en, w);
+  // 정답 en의 보기에 w를 넣으면 안 되는가: 같은 단어, 앞부분 겹침, 헷갈리는 짝, 소리가 같은 짝, 뜻이 겹침 (함께 나오면 정답이 둘처럼 보인다)
+  const clash = (en, w, ctx) => w === en || overlap(en, w) || paired(ctx.confusable, en, w) || paired(ctx.soundalike, en, w)
+    || (typeof ctx.sameKo === 'function' && !!ctx.sameKo(en, w));
   const others = (en, ctx, ok) => ctx.words.map((w) => w.en).filter((w) => !clash(en, w, ctx) && (!ok || ok(w)));
 
   // 그림 보기를 만들 수 있는가: 정답 그림 + 같은 학기 다른 단어 그림이 (보기 수 - 1)개 이상
@@ -125,19 +139,43 @@
     };
   }
 
+  // 단어 덱: 목록(list)을 섞어 한 바퀴씩 내고, 바퀴가 바뀔 때도 직전 단어(last())가 바로 나오지 않게 한다
+  function makeDeck(list, r, last) {
+    let deck = [];
+    return {
+      size: list.length,
+      draw() {
+        if (!deck.length) {
+          deck = shuffle(list, r);
+          if (deck.length > 1 && deck[0] === last()) { const t = deck[0]; deck[0] = deck[1]; deck[1] = t; }
+        }
+        return deck.shift();
+      },
+    };
+  }
+
   // 문제를 차례로 내 주는 함수를 만든다. 학기 단어를 섞어 한 바퀴씩 내고, 바퀴가 바뀔 때도 직전 단어가 바로 나오지 않게 한다.
+  // ctx.picShare(계획 단어가 든 학기): 그림 단어(ctx.hasImg) 덱과 나머지 덱으로 나눠, 3문제마다 1문제(자리는 무작위)를 그림 단어 덱에서 낸다.
+  //   한쪽 덱이 비면 다른 쪽에서 낸다. 이렇게 해야 1단계(뜻·그림 유형)에서도 그림 문제가 나온다(결정 9).
   // 유형은 이 단계에서 나올 수 있는 유형을 섞어 고르게 낸다(그 단어로 낼 수 없는 유형이면 낼 수 있는 유형 중에서).
   function createDealer(ctx) {
     const r = ctx.rnd || Math.random;
-    let deck = [];
     let bag = [];
     let last = '';
+    const all = ctx.words.map((w) => w.en);
+    const share = !!ctx.picShare;
+    const picDeck = makeDeck(share ? all.filter((en) => ctx.hasImg(en)) : [], r, () => last);
+    const restDeck = makeDeck(share ? all.filter((en) => !ctx.hasImg(en)) : all, r, () => last);
+    let slots = [];
+    function draw() {
+      if (!share) return restDeck.draw();
+      if (!slots.length) slots = shuffle([true, false, false], r); // 3문제 중 그림 단어 자리 하나
+      const wantPic = slots.shift();
+      if ((wantPic && picDeck.size) || !restDeck.size) return picDeck.draw();
+      return restDeck.draw();
+    }
     return function next() {
-      if (!deck.length) {
-        deck = shuffle(ctx.words.map((w) => w.en), r);
-        if (deck.length > 1 && deck[0] === last) { const t = deck[0]; deck[0] = deck[1]; deck[1] = t; }
-      }
-      const en = deck.shift();
+      const en = draw();
       const allowed = allowedTypes(ctx);
       const can = allowed.filter((t) => feasible(t, en, ctx));
       if (!bag.length || !bag.some((t) => allowed.includes(t))) bag = shuffle(allowed, r);

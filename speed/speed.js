@@ -1,7 +1,9 @@
 // 스피드 퀴즈 (Speed Quiz) — spec 16장, instructions/09-build-speed-quiz.md
 // 60초 동안 가운데 문제 카드를 보고 아래 보기 중 알맞은 것을 빨리 고른다. 연속 정답이면 콤보 배수·보너스 시간·피버 타임.
-// 불러오는 순서: ../config.js → ../js/lib/records.js → ../memory/words.js → ../listen/similar.js → ../listen/images.js → ../js/lib/words.js → quiz.js → 이 파일
+// 불러오는 순서: ../config.js → ../js/lib/records.js → ../memory/words.js → ../listen/similar.js → ../listen/images.js → ../data/word-plan-2022.js → ../js/lib/words.js → quiz.js → 이 파일
 // 단어·학기 목록·그림 있음 표시는 공통 단어 한 겹(window.FunEngWords)에서만 읽는다(spec 17.2). words.js·images.js를 직접 읽지 않는다.
+// 학기 단어 = 게임 단어 20개 + 계획 단어(FunEngWords.ready({ plan:true }), spec 18장). 계획 단어가 든 학기는 3문제마다 1문제를 그림 단어로 내고,
+// 뜻이 겹치는 단어는 한 문제의 보기에 함께 넣지 않는다. 계획 단어(그림 없음)는 영어→뜻·뜻→영어·소리→영어 유형으로만 나온다.
 (function () {
 'use strict';
 
@@ -38,28 +40,36 @@ function icon(id, cls) {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /* ---------- 단어 (FunEngWords.ready() 뒤에 buildWords()로 만든다) ---------- */
-const INFO = {};      // 영어 → { en, ko, sem }
+const INFO = {};      // 영어 → { en, ko, sem, origin:'builtin'|'teacher'|'plan' }
 const BY_SEM = {};    // 학기 → [{ en, ko }]
 let SETS = [];        // [{ key:'3-1', grade, term, band:'3-4', count, color:'yellow' }] 학기 순서대로
 function buildWords() {
   SETS = FW ? FW.sets() : [];
   SETS.forEach(({ key: sem }) => {
     BY_SEM[sem] = [];
-    FW.list(sem).forEach(({ en, ko }) => {
+    FW.list(sem).forEach(({ en, ko, origin }) => {
       const w = String(en).toLowerCase().trim();
       if (!/^[a-z]+$/.test(w)) return;
-      INFO[w] = { en: w, ko: String(ko || ''), sem };
+      INFO[w] = { en: w, ko: String(ko || ''), sem, origin: origin || 'builtin' };
       BY_SEM[sem].push({ en: w, ko: INFO[w].ko });
     });
   });
 }
 const setKeys = () => SETS.map((s) => s.key);
 const setOf = (key) => SETS.find((s) => s.key === key) || null;
+// 이 학기에 계획 단어가 들어 있는가 (GAME_WORDS "game"이거나 계획 파일을 못 불러왔으면 false → 예전 문제 순서)
+const hasPlan = (sem) => (BY_SEM[sem] || []).some((w) => INFO[w.en].origin === 'plan');
+// 두 단어의 뜻이 겹치는가 (FunEngWords.sameMeaning). quiz.js는 계산만 하고 이 함수를 ctx.sameKo로 받는다
+const sameKo = (a, b) => !!(FW && typeof FW.sameMeaning === 'function' && INFO[a] && INFO[b] && FW.sameMeaning(INFO[a].ko, INFO[b].ko));
 // 5단계 함정 단어(listen/similar.js)에서 이 학기 오답 후보 범위(FunEngWords.poolKeys, 그 학기 묶음 + 아래 묶음) 밖 학기의 단어를 뺀다(spec 17.4).
-// 예: 3-1 bag의 함정 big은 6-2 단어라 3·4학년 학기 문제에는 나오지 않는다. 학기 단어가 아닌 함정(cap·cut 등)은 그대로
+// 예: 3-1 bag의 함정 big은 6-2 단어라 3·4학년 학기 문제에는 나오지 않는다. 학기 단어가 아닌 함정(cap·cut 등)은 그대로.
+// 학기는 게임 단어(기본·선생님)의 학기만 본다. 계획 단어(hair 6-1 계획 등)는 학기 단어가 아닌 함정처럼 그대로 둔다(듣고 쓰기와 같음)
 function similarFor(sem) {
   const keys = new Set(FW ? FW.poolKeys(sem) : setKeys());
-  const ok = (w) => { const k = String(w || '').toLowerCase().trim(); return !Object.prototype.hasOwnProperty.call(INFO, k) || keys.has(INFO[k].sem); };
+  const ok = (w) => {
+    const k = String(w || '').toLowerCase().trim();
+    return !Object.prototype.hasOwnProperty.call(INFO, k) || INFO[k].origin === 'plan' || keys.has(INFO[k].sem);
+  };
   const out = {};
   (BY_SEM[sem] || []).forEach(({ en }) => { if (Array.isArray(SIMILAR[en])) out[en] = SIMILAR[en].filter(ok); });
   return out;
@@ -414,7 +424,10 @@ async function startGame(level) {
   arenaMsg('준비!');
   await Promise.all([preloadSem(st.sem), fontsReady()]);
   if (run !== st.run || st.over) return;
-  st.deal = QZ.createDealer({ level, words: BY_SEM[st.sem], hasImg, voice: voiceOk, similar: similarFor(st.sem), confusable: CONFUSABLE, soundalike: SOUNDALIKE });
+  st.deal = QZ.createDealer({
+    level, words: BY_SEM[st.sem], hasImg, voice: voiceOk, similar: similarFor(st.sem), confusable: CONFUSABLE, soundalike: SOUNDALIKE,
+    sameKo, picShare: hasPlan(st.sem),
+  });
   setTimeout(() => {
     if (run !== st.run || st.over) return;
     arenaMsg('');
@@ -530,15 +543,40 @@ function fitQuestion() {
   const en = body.querySelector('.q-en');
   if (en) en.style.fontSize = Math.round(clamp(Math.min(aw / textW(en.textContent, '600 100px Fredoka, Jua, sans-serif') * 100, ah * 0.8, 84), 40, 84)) + 'px';
   const ko = body.querySelector('.q-ko');
-  if (ko) ko.style.fontSize = Math.round(clamp(Math.min(aw / textW(ko.textContent, '400 100px Jua, Fredoka, sans-serif') * 100, ah * 0.75, 68), 32, 68)) + 'px';
+  if (ko) {
+    const one = Math.min(aw / textW(ko.textContent, '400 100px Jua, Fredoka, sans-serif') * 100, ah * 0.75, 68);
+    if (one >= 32) { wrapKo(ko, false); ko.style.fontSize = Math.round(one) + 'px'; }
+    else wrapKo(ko, true, aw, ah, 32, 20);
+  }
   document.querySelectorAll('#answers .ans').forEach((b) => {
     const inner = b.querySelector('.ans__body');
     const w = Math.max(30, inner.clientWidth - 4), h = Math.max(20, inner.clientHeight - 4);
     const e = inner.querySelector('.ans__en');
     if (e) e.style.fontSize = Math.round(clamp(Math.min(w / textW(e.textContent, '600 100px Fredoka, Jua, sans-serif') * 100, h * 0.7, 34), 16, 34)) + 'px';
     const k = inner.querySelector('.ans__ko');
-    if (k) k.style.fontSize = Math.round(clamp(Math.min(w / textW(k.textContent, '400 100px Jua, Fredoka, sans-serif') * 100, h * 0.62, 30), 16, 30)) + 'px';
+    if (k) {
+      const one = Math.min(w / textW(k.textContent, '400 100px Jua, Fredoka, sans-serif') * 100, h * 0.62, 30);
+      if (one >= 16) { wrapKo(k, false); k.style.fontSize = Math.round(one) + 'px'; }
+      else wrapKo(k, true, w, h, 16, 10);
+    }
   });
+}
+// 긴 뜻(계획 단어 8~10자, 원본 관리자가 고친 뜻 20자까지, Review 2026-12-04): 최소 글자 크기로도 한 줄에 안 들어가면
+// 줄을 바꾸고(낱말 사이에서, 긴 낱말은 아무 데서나) 칸에 들어갈 때까지 글자를 줄인다. 게임 단어 뜻(5자까지)은 예전처럼 한 줄
+function wrapKo(node, on, w, h, max, min) {
+  node.style.whiteSpace = on ? 'normal' : '';
+  node.style.wordBreak = on ? 'keep-all' : '';
+  node.style.overflowWrap = on ? 'anywhere' : '';
+  node.style.lineHeight = on ? '1.05' : '';
+  node.style.maxWidth = on ? w + 'px' : '';
+  if (!on) return;
+  let fs = max;
+  node.style.fontSize = fs + 'px';
+  while (fs > min) {
+    if (node.offsetWidth <= w + 1 && node.offsetHeight <= h + 1) break;   // offset 크기는 눌림·튀어나옴 변형(transform)의 영향을 받지 않는다
+    fs -= 1;
+    node.style.fontSize = fs + 'px';
+  }
 }
 window.addEventListener('resize', () => { if ($('#s-game').classList.contains('active')) fitQuestion(); });
 window.addEventListener('orientationchange', () => setTimeout(() => { if ($('#s-game').classList.contains('active')) fitQuestion(); }, 200));
@@ -852,8 +890,8 @@ $('#menu-btn').addEventListener('click', () => { renderStart(); show('s-start');
 
 /* ---------- 시작 ---------- */
 document.addEventListener('pointerdown', () => audio(), { once: true });
-// 단어 한 겹이 준비된 뒤(선생님 추가 단어까지 합친 뒤) 단어 목록·학기 단추를 만든다
-Promise.resolve(FW && FW.ready()).catch(() => {}).then(() => {
+// 단어 한 겹이 준비된 뒤(계획 단어까지 합친 뒤, 최대 약 3초) 단어 목록·학기 단추를 만든다
+Promise.resolve(FW && FW.ready({ plan: true })).catch(() => {}).then(() => {
   buildWords();
   initSel();
   renderStart();

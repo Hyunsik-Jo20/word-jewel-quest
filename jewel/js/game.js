@@ -40,18 +40,153 @@ class GameApp {
         this.missionStartedAt = 0;
         this.recordSent = false;
 
+        // 코스 상자 (spec.md 18장, docs/plans/spec-plan-words-games.md 3.4): 기본 단계(1~50) 또는 학기 단어 코스(3-1~6-2, 10단계)
+        this.courseSelect = document.getElementById('course-select');
+        this.courseBox = document.getElementById('course-select-box');
+        this.btnReroll = document.getElementById('btn-course-reroll');
+        this.courseNote = document.getElementById('course-note');
+        this.courseStoreKey = 'funeng.jewel.course'; // 마지막에 고른 코스(학생 ID마다, 없으면 이 기기)
+        this.courseReady = false;
+        this.courseNoteTimer = null;
+        // 지금 판의 코스·코스 안 순서(기록의 sem·level). 기본 코스면 '' (level은 예전처럼 보낼 때 목록에서 찾는다)
+        this.missionCourse = '';
+        this.missionLevel = 0;
+
         this.init();
     }
 
     init() {
+        this.loadCourseUI([]);
         this.loadMissionListUI();
         this.bindEvents();
 
-        // 시작 단계: 로그인 학년이 5·6이면 첫 5·6학년 단계(31단계), 그 밖에는(학년을 모르면) 목록의 첫 단계
-        const firstMission = this.startingMission();
-        if (firstMission) {
-            this.startMission(firstMission.id);
+        // 시작 단계: 로그인 학년이 5·6이면 첫 5·6학년 단계(31단계), 그 밖에는(학년을 모르면) 목록의 첫 단계.
+        // 마지막에 학기 코스를 골랐으면 계획 단어를 합친 뒤(캐시가 없고 서버가 늦으면 최대 3초) 그 코스로 시작한다.
+        // 기본 코스는 기다리지 않고 바로 시작한다
+        const saved = this.savedCourse();
+        if (!saved) {
+            const firstMission = this.startingMission();
+            if (firstMission) {
+                this.startMission(firstMission.id);
+            }
+        } else {
+            this.showCourseNote('학기 단어를 불러오는 중…');
         }
+        this.waitCourses(saved);
+    }
+
+    // ---- 코스 상자 ----
+
+    // config.js GAME_WORDS "game"이면 학기 코스를 쓰지 않는다(코스 상자를 숨겨 예전 화면 그대로)
+    courseOff() {
+        const cfg = window.FUNENG_CONFIG || {};
+        return String(cfg.GAME_WORDS == null ? '' : cfg.GAME_WORDS).trim().toLowerCase() === 'game';
+    }
+
+    // 공통 단어 한 겹이 계획 단어를 합칠 때까지 기다렸다가 학기 코스 선택지를 켠다
+    waitCourses(saved) {
+        const done = () => {
+            if (this.courseReady) return;
+            this.courseReady = true;
+            const keys = this.courseOff() ? [] : window.levelManager.courseKeys();
+            this.loadCourseUI(keys);
+            if (!saved || this.board) return; // 그사이 다른 판(선생님 창 등)을 시작했으면 그대로 둔다
+            this.showCourseNote('');
+            if (keys.includes(saved)) {
+                this.switchCourse(saved);
+            } else {
+                const firstMission = this.startingMission();
+                if (firstMission) this.startMission(firstMission.id);
+            }
+        };
+        const fw = window.FunEngWords;
+        if (this.courseOff() || !fw || typeof fw.ready !== 'function') { done(); return; }
+        let job = null;
+        try { job = fw.ready({ plan: true }); } catch (e) { job = null; }
+        Promise.resolve(job).catch(() => {}).then(done);
+    }
+
+    // 마지막에 고른 학기 코스('3-1'…'6-2', 없으면 '')
+    savedCourse() {
+        if (this.courseOff()) return '';
+        try {
+            const all = JSON.parse(localStorage.getItem(this.courseStoreKey) || '{}');
+            const key = all && typeof all === 'object' && !Array.isArray(all) ? all[this.studentId || '(device)'] : '';
+            return typeof key === 'string' && /^[3-6]-[12]$/.test(key) ? key : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    saveCourse(key) {
+        try {
+            let all = JSON.parse(localStorage.getItem(this.courseStoreKey) || '{}');
+            if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+            const who = this.studentId || '(device)';
+            if (key) all[who] = key; else delete all[who];
+            if (Object.keys(all).length) localStorage.setItem(this.courseStoreKey, JSON.stringify(all));
+            else localStorage.removeItem(this.courseStoreKey);
+        } catch (e) { /* 저장 못 해도 게임은 그대로 */ }
+    }
+
+    // 코스 상자 그리기. keys: 학기 코스를 만들 수 있는 학기(아직 모르면 []: 학기 선택지는 꺼 둔다)
+    loadCourseUI(keys) {
+        const sel = this.courseSelect;
+        if (!sel) return;
+        const mgr = window.levelManager;
+        const fw = window.FunEngWords;
+        const all = !this.courseOff() && fw && typeof fw.sets === 'function' ? fw.sets().map(s => s.key) : [];
+        sel.innerHTML = '';
+        const base = document.createElement('option');
+        base.value = '';
+        base.textContent = '기본 단계 (1~50)';
+        sel.appendChild(base);
+        // 학년 묶음별로, 로그인 학년 묶음을 먼저
+        const bands = [{ re: /^[34]-/, label: '3·4학년 학기 단어' }, { re: /^[56]-/, label: '5·6학년 학기 단어' }];
+        if (this.studentGrade === 5 || this.studentGrade === 6) bands.reverse();
+        bands.forEach(b => {
+            const list = all.filter(k => b.re.test(k));
+            if (!list.length) return;
+            const group = document.createElement('optgroup');
+            group.label = b.label;
+            list.forEach(k => {
+                const opt = document.createElement('option');
+                opt.value = k;
+                opt.textContent = `학기 단어 ${k}` + (this.courseReady ? '' : ' (불러오는 중)');
+                opt.disabled = !keys.includes(k);
+                group.appendChild(opt);
+            });
+            sel.appendChild(group);
+        });
+        sel.value = mgr.course || '';
+        // 학기 코스를 쓸 수 없으면(GAME_WORDS "game", 계획 단어를 못 불러옴) 코스 상자를 숨긴다
+        if (this.courseBox) this.courseBox.hidden = this.courseOff() || (this.courseReady && keys.length === 0);
+        this.updateCourseUI();
+    }
+
+    // "다른 단어로" 단추는 학기 코스일 때만
+    updateCourseUI() {
+        if (this.btnReroll) this.btnReroll.hidden = !window.levelManager.course;
+    }
+
+    showCourseNote(text) {
+        if (!this.courseNote) return;
+        clearTimeout(this.courseNoteTimer);
+        this.courseNote.textContent = text || '';
+        if (text) this.courseNoteTimer = setTimeout(() => { this.courseNote.textContent = ''; }, 6000);
+    }
+
+    // 코스 바꾸기: '' = 기본 코스(로그인 학년의 시작 단계부터), '5-1' = 그 학기 코스를 새로 뽑아 1단계부터
+    switchCourse(key) {
+        const mgr = window.levelManager;
+        const course = mgr.setCourse(key);
+        this.saveCourse(course);
+        if (this.courseSelect) this.courseSelect.value = course;
+        this.updateCourseUI();
+        this.loadMissionListUI();
+        const first = course ? mgr.playList()[0] : this.startingMission();
+        if (first) this.startMission(first.id);
+        return course;
     }
 
     // 포털이 넘긴 학생 ID(?nick=5-1-07) → { student, grade, cls, num } | null
@@ -81,16 +216,21 @@ class GameApp {
         if (!rec || !this.studentId || this.recordSent || !this.board) return;
         this.recordSent = true;
         const mission = this.board.mission || {};
-        const missions = window.levelManager.getAllMissions();
-        const index = missions.findIndex(m => m.id === this.currentMissionId);
+        // 학기 코스: sem = 학기, level = 코스 안 순서(1~10). 기본 코스: sem '' , level = 목록 순서(예전 그대로)
+        const course = this.missionCourse || '';
+        let level = this.missionLevel;
+        if (!course) {
+            const missions = window.levelManager.getAllMissions();
+            level = missions.findIndex(m => m.id === this.currentMissionId) + 1;
+        }
         const seconds = this.initialTime > 0
             ? this.initialTime - Math.max(0, this.timeLeft)
             : Math.round((Date.now() - this.missionStartedAt) / 1000);
         rec.send({
             student: this.studentId,
             game: 'jewel',
-            sem: '',
-            level: index + 1,
+            sem: course,
+            level: level,
             mission: String(this.currentMissionId || ''),
             words: (mission.words || []).join('&'),
             score: score,
@@ -104,6 +244,15 @@ class GameApp {
         if (!this.missionSelector) return;
         this.missionSelector.innerHTML = '';
         const mgr = window.levelManager;
+        // 학기 코스: 그 코스 단계만 한 묶음으로
+        if (mgr.course) {
+            const optgroup = document.createElement('optgroup');
+            optgroup.label = `${mgr.course} 학기 코스 (1~${mgr.playList().length})`;
+            mgr.playList().forEach(m => optgroup.appendChild(this.missionOption(m)));
+            this.missionSelector.appendChild(optgroup);
+            if (this.currentMissionId) this.missionSelector.value = this.currentMissionId;
+            return;
+        }
         const missions = mgr.getAllMissions();
 
         // 학년 묶음으로 나눠 보여 준다 (spec.md 17.4). 단계가 없는 묶음은 빼므로, 선생님 코스만 있으면 그 묶음 하나만 보인다
@@ -120,14 +269,7 @@ class GameApp {
         groups.filter(g => g.items.length > 0).forEach(g => {
             const optgroup = document.createElement('optgroup');
             optgroup.label = g.label;
-            g.items.forEach(m => {
-                const opt = document.createElement('option');
-                opt.value = m.id;
-                const diffSymbol = m.difficulty === 'easy' ? '🟢' : m.difficulty === 'medium' ? '🟡' : m.difficulty === 'expert' ? '🟣' : '🔴';
-                const timeInfo = m.timeLimit ? ` [${m.timeLimit}초]` : ' [무제한]';
-                opt.textContent = `${diffSymbol} ${m.name} (${m.words.join(', ')})${timeInfo}`;
-                optgroup.appendChild(opt);
-            });
+            g.items.forEach(m => optgroup.appendChild(this.missionOption(m)));
             this.missionSelector.appendChild(optgroup);
         });
 
@@ -136,7 +278,33 @@ class GameApp {
         }
     }
 
+    // 단계 고르기 상자의 한 줄
+    missionOption(m) {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        const diffSymbol = m.difficulty === 'easy' ? '🟢' : m.difficulty === 'medium' ? '🟡' : m.difficulty === 'expert' ? '🟣' : '🔴';
+        const timeInfo = m.timeLimit ? ` [${m.timeLimit}초]` : ' [무제한]';
+        opt.textContent = `${diffSymbol} ${m.name} (${m.words.join(', ')})${timeInfo}`;
+        return opt;
+    }
+
     bindEvents() {
+        // 코스 상자·다른 단어로
+        if (this.courseSelect) {
+            this.courseSelect.addEventListener('change', (e) => {
+                const course = this.switchCourse(e.target.value);
+                this.showCourseNote(course ? `${course} 학기 단어로 10단계를 만들었어요.` : '');
+            });
+        }
+        if (this.btnReroll) {
+            this.btnReroll.addEventListener('click', () => {
+                const mgr = window.levelManager;
+                if (!mgr.course) return;
+                const course = this.switchCourse(mgr.course);
+                this.showCourseNote(course ? '새 단어로 코스를 다시 만들었어요.' : '');
+            });
+        }
+
         if (this.missionSelector) {
             this.missionSelector.addEventListener('change', (e) => {
                 this.startMission(e.target.value);
@@ -253,14 +421,30 @@ class GameApp {
     }
 
     startMission(missionId) {
+        const mgr = window.levelManager;
+        // 학기 코스를 하는 중에 기본 코스의 단계를 열면(선생님 창의 플레이·기본 세팅 복원·불러오기 등) 기본 코스로 돌아간다
+        if (mgr.course && !mgr.playList().some(m => m.id === missionId) && mgr.getAllMissions().some(m => m.id === missionId)) {
+            mgr.setCourse('');
+            this.saveCourse('');
+            if (this.courseSelect) this.courseSelect.value = '';
+            this.updateCourseUI();
+            this.loadMissionListUI();
+        }
         this.stopTimer();
         this.currentMissionId = missionId;
         if (this.missionSelector) {
             this.missionSelector.value = missionId;
         }
 
-        const mission = window.levelManager.getMission(missionId);
+        // 기본 코스에서는 getMission과 같다(없는 id면 첫 단계)
+        const mission = mgr.playMission(missionId);
         if (!mission) return;
+        this.missionCourse = mgr.course;
+        this.missionLevel = mgr.playList().indexOf(mission) + 1;
+        if (mgr.course && mission.id !== missionId) {
+            this.currentMissionId = mission.id;
+            if (this.missionSelector) this.missionSelector.value = mission.id;
+        }
 
         // 헤더 정보 업데이트
         if (this.missionTitle) this.missionTitle.textContent = mission.name;
@@ -838,6 +1022,18 @@ class GameApp {
         const winTimeBonus = document.getElementById('win-time-bonus');
 
         if (winTitle) winTitle.textContent = `🎉 ${result.mission.name} 클리어!`;
+        // 학기 코스 마지막 단계: "새 코스" 안내(다음 단추를 누르면 새 단어로 코스를 다시 만든다)
+        const courseDone = !!this.missionCourse && this.missionLevel >= window.levelManager.playList().length;
+        const winSub = this.winModal ? this.winModal.querySelector('.win-modal-subtitle') : null;
+        if (winSub) {
+            if (this.winSubText == null) this.winSubText = winSub.textContent;
+            winSub.textContent = courseDone ? `${this.missionCourse} 학기 코스를 모두 깼어요! 새 코스로 새 단어를 만나요.` : this.winSubText;
+        }
+        const btnNext = document.getElementById('btn-next-level');
+        if (btnNext) {
+            if (this.nextText == null) this.nextText = btnNext.textContent;
+            btnNext.textContent = courseDone ? '새 코스 🔁' : this.nextText;
+        }
         if (winScore) winScore.textContent = totalFinalScore.toLocaleString();
         if (winMoves) winMoves.textContent = result.moves;
         if (winTimeBonus) {
@@ -861,7 +1057,21 @@ class GameApp {
     }
 
     goToNextMission() {
-        const missions = window.levelManager.getAllMissions();
+        const mgr = window.levelManager;
+        if (mgr.course) {
+            const list = mgr.playList();
+            const idx = list.findIndex(m => m.id === this.currentMissionId);
+            if (idx !== -1 && idx + 1 < list.length) {
+                this.startMission(list[idx + 1].id);
+                return;
+            }
+            // 학기 코스 10단계를 다 깼으면 새 단어로 코스를 다시 만든다
+            const done = mgr.course;
+            this.switchCourse(done);
+            this.showCourseNote(`🎉 ${done} 학기 코스 완료! 새 단어로 코스를 다시 만들었어요.`);
+            return;
+        }
+        const missions = mgr.getAllMissions();
         const currentIdx = missions.findIndex(m => m.id === this.currentMissionId);
         if (currentIdx !== -1 && currentIdx + 1 < missions.length) {
             this.startMission(missions[currentIdx + 1].id);

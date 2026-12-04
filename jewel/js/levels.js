@@ -579,6 +579,123 @@ function isPlayableMission(m) {
         m.words.every(w => typeof w === 'string' && w.trim() !== '');
 }
 
+// ---- 학기 코스 (spec.md 18장, docs/plans/spec-plan-words-games.md 3.4 J-A) ----
+// 코스 상자에서 학기를 고르면 그 학기 단어(공통 단어 한 겹 FunEngWords.list: 게임 단어 + 교육과정 계획 단어)로 10단계를 새로 뽑는다.
+// - 후보: 3~8글자 a~z 단어(9글자 이상은 8×8 보드에 들어가지 않음, 31~50단계와 같은 규칙). SEM_COURSE_SKIP 단어는 뺀다.
+// - 등급마다 2개씩 무작위: 3글자 초급, 4글자 중급, 5글자 고급, 6글자 전문가, 7~8글자 마스터. 등급 후보가 모자라면 옆 등급에서
+//   가져온다(그 단어의 설정 칸은 글자 수에 맞는 등급을 따른다. 보드가 단어보다 작아지지 않게).
+// - 설정 칸은 같은 등급의 기본 단계(31~50)와 같다. 두 단어 단계는 만들지 않는다.
+// - 학기 코스는 저장하지 않는다(gem_word_missions_v4, 선생님 창, 기본 세팅 복원과 상관없음). 코스를 열 때마다 새로 뽑는다.
+// - id 'sem-5-1-about'(기록 mission 칸 규칙 ^[A-Za-z0-9_-]*$, 40자 이하), 이름 '5-1 학기 3: ABOUT (~에 대하여)'.
+const SEM_COURSE_PREFIX = 'sem-';
+const SEM_COURSE_WORD_RE = /^[a-z]{3,8}$/;
+const SEM_COURSE_KEY_RE = /^[3-6]-[12]$/;
+const SEM_COURSE_PER_TIER = 2;
+const SEM_DUMMY_LETTERS = ['O', 'P', 'X', 'B', 'M', 'S']; // board.js의 기본 방해 글자와 같은 6개
+// 같은 글자가 3번 이상인 단어 중 보드 시뮬레이션(initBoard)에서 시작 보드에 이미 단어가 있거나 배치가 풀리지 않는 단어.
+// 학기 코스에서만 뺀다(기본 단계·선생님 코스에는 영향 없음)
+const SEM_COURSE_SKIP = new Set([]);
+const SEM_COURSE_TIERS = [
+    { name: '초급', lens: [3], difficulty: 'easy', gridSize: 6, targetSwapDistance: 1, timeLimit: 60, dummies: 2,
+      text: w => `블록을 한 번만 바꾸면 ${w} 완성! 가로·세로·대각선 어느 쪽이든 좋아요.` },
+    { name: '중급', lens: [4], difficulty: 'medium', gridSize: 7, targetSwapDistance: 2, timeLimit: 90, dummies: 1,
+      text: w => `뒤의 두 글자가 모여 있어요. 앞 글자를 모아 ${w} 완성!` },
+    { name: '고급', lens: [5], difficulty: 'hard', gridSize: 8, targetSwapDistance: 3, timeLimit: 120, dummies: 1,
+      text: w => `5글자 단어 ${w}! 차례대로 글자를 모아 완성하세요.` },
+    { name: '전문가', lens: [6], difficulty: 'expert', gridSize: 8, targetSwapDistance: 3, timeLimit: 120, extraDummies: 1,
+      text: w => `6글자 도전! 빠진 글자를 제자리로 바꿔 ${w} 완성!` },
+    { name: '마스터', lens: [7, 8], difficulty: 'expert', gridSize: 8, targetSwapDistance: 3, timeLimit: 100, extraDummies: 2, maxWildcards: 1,
+      text: w => `마스터 단계! 힌트 보석은 1개뿐이에요. ${w.length}글자 ${w} 완성!` }
+];
+
+function semTierOf(len) {
+    return SEM_COURSE_TIERS.findIndex(t => t.lens.includes(len));
+}
+
+function semShuffle(list, rnd) {
+    const a = list.slice();
+    const r = rnd || Math.random;
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
+// 공통 단어 한 겹이 계획 단어를 합쳤는가 (config.js GAME_WORDS "game"이거나 계획 파일을 못 불러왔으면 false → 학기 코스 없음)
+function semPlanOn() {
+    const fw = window.FunEngWords;
+    try {
+        return !!(fw && typeof fw.status === 'function' && fw.status().planWords > 0);
+    } catch (e) {
+        return false;
+    }
+}
+
+// 학기 코스 후보 단어(소문자). 한 겹이 없거나 계획 단어를 합치지 않았으면 []
+function semCourseWords(key) {
+    const fw = window.FunEngWords;
+    if (!SEM_COURSE_KEY_RE.test(String(key || '')) || !semPlanOn() || typeof fw.list !== 'function') return [];
+    const seen = new Set();
+    const out = [];
+    (fw.list(key) || []).forEach(item => {
+        const w = String(item && item.en || '').toLowerCase().trim();
+        if (!SEM_COURSE_WORD_RE.test(w) || SEM_COURSE_SKIP.has(w) || seen.has(w)) return;
+        seen.add(w);
+        out.push(w);
+    });
+    return out;
+}
+
+// 학기 코스 한 단계 (기본 단계와 같은 모양, 같은 칸 순서. course 칸은 학기 키)
+function semCourseMission(key, word, order, rnd) {
+    const tier = SEM_COURSE_TIERS[semTierOf(word.length)];
+    const W = word.toUpperCase();
+    const meaning = wordMeaning(W);
+    const label = meaningLabel(meaning);
+    const dummies = tier.dummies ? semShuffle(SEM_DUMMY_LETTERS.filter(l => !W.includes(l)), rnd).slice(0, tier.dummies) : [];
+    const mission = {
+        id: SEM_COURSE_PREFIX + key + '-' + word,
+        name: `${key} 학기 ${order}: ${W}${label ? ` (${label})` : ''}`,
+        difficulty: tier.difficulty,
+        words: [W],
+        meanings: { [W]: meaning },
+        dummyLetters: dummies
+    };
+    if (typeof tier.extraDummies !== 'undefined') mission.extraDummies = tier.extraDummies;
+    if (typeof tier.maxWildcards !== 'undefined') mission.maxWildcards = tier.maxWildcards;
+    mission.description = tier.text(W);
+    mission.gridSize = tier.gridSize;
+    mission.targetSwapDistance = tier.targetSwapDistance;
+    mission.timeLimit = tier.timeLimit;
+    mission.course = key;
+    return mission;
+}
+
+// 학기 코스 10단계 (후보가 모자란 학기는 있는 만큼). rnd: 시험용 난수(없으면 Math.random)
+function buildSemesterCourse(key, rnd) {
+    const words = semCourseWords(key);
+    if (words.length === 0) return [];
+    const pools = SEM_COURSE_TIERS.map(() => []);
+    words.forEach(w => pools[semTierOf(w.length)].push(w));
+    const bags = pools.map(p => semShuffle(p, rnd));
+    const picked = SEM_COURSE_TIERS.map(() => []);
+    bags.forEach((bag, i) => {
+        while (picked[i].length < SEM_COURSE_PER_TIER && bag.length) picked[i].push(bag.shift());
+    });
+    // 모자란 등급은 옆 등급에서(가까운 등급부터, 같은 거리면 쉬운 쪽 먼저)
+    picked.forEach((list, i) => {
+        for (let d = 1; list.length < SEM_COURSE_PER_TIER && d < bags.length; d++) {
+            [i - d, i + d].forEach(j => {
+                while (j >= 0 && j < bags.length && list.length < SEM_COURSE_PER_TIER && bags[j].length) list.push(bags[j].shift());
+            });
+        }
+    });
+    const order = [];
+    picked.forEach(list => list.slice().sort((a, b) => a.length - b.length).forEach(w => order.push(w)));
+    return order.map((w, i) => semCourseMission(key, w, i + 1, rnd));
+}
+
 class LevelManager {
     constructor() {
         this.storageKey = 'gem_word_missions_v4';
@@ -588,6 +705,49 @@ class LevelManager {
         // 예전에 지운 기본 단계를 기억하던 키. 이제 knownKey가 대신하므로 읽지 않고, 저장할 때 지운다
         this.oldRemovedKey = 'gem_word_missions_v4_removed';
         this.missions = this.loadMissions();
+        // 지금 고른 코스: '' = 기본 코스(this.missions, 선생님 창이 고치는 목록), '5-1' = 그 학기 코스(this.courseList, 저장 안 함)
+        this.course = '';
+        this.courseList = [];
+    }
+
+    // ---- 학기 코스 (위 buildSemesterCourse). game.js만 아래 함수를 쓴다.
+    // 선생님 창(teacher.js)은 getAllMissions·getMission으로 기본 코스만 본다 ----
+
+    // 학기 코스를 만들 수 있는 학기 키 목록(계획 단어를 합친 뒤에만. 아니면 [])
+    courseKeys() {
+        const fw = window.FunEngWords;
+        if (!semPlanOn() || typeof fw.sets !== 'function') return [];
+        return (fw.sets() || []).map(s => s.key).filter(k => semCourseWords(k).length > 0);
+    }
+
+    // 그 학기 코스를 새로 뽑아 돌려준다(저장·상태 변경 없음)
+    semesterCourse(key, rnd) {
+        return buildSemesterCourse(key, rnd);
+    }
+
+    // 코스 고르기: '' = 기본 코스, '5-1' = 그 학기 코스(부를 때마다 새로 뽑음). 학기 코스를 못 만들면 기본 코스.
+    // 돌려주는 값: 고른 코스 키('' 또는 학기)
+    setCourse(key, rnd) {
+        const list = key ? buildSemesterCourse(String(key), rnd) : [];
+        if (list.length > 0) {
+            this.course = String(key);
+            this.courseList = list;
+        } else {
+            this.course = '';
+            this.courseList = [];
+        }
+        return this.course;
+    }
+
+    // 지금 코스의 단계 목록
+    playList() {
+        return this.course ? this.courseList : this.missions;
+    }
+
+    // 지금 코스의 단계 하나(없으면 첫 단계. 기본 코스에서는 getMission과 같음)
+    playMission(id) {
+        const list = this.playList();
+        return list.find(m => m.id === id) || list[0];
     }
 
     loadMissions() {
