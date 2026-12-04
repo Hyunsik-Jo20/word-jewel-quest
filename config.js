@@ -13,5 +13,8 @@ window.FUNENG_CONFIG = {
   SCHOOL_NAME: "",          // 화면에 보일 학교 이름(선택)
   GRADES: [3, 4, 5, 6],     // 로그인 화면 학년 선택지
   MAX_CLASS: 12,            // 반 선택지 1..MAX_CLASS
-  MAX_NUMBER: 40            // 번호 선택지 1..MAX_NUMBER
+  MAX_NUMBER: 40,           // 번호 선택지 1..MAX_NUMBER
+  // 원본 Fun English에 새 단어·그림을 제안하는 구글 폼 주소(원본 관리자가 만든 폼).
+  // 교사 화면 "우리 반 단어" 아래쪽 "원본에 단어 제안하기" 링크가 이 주소로 열립니다. 비워 두면("") 링크를 숨깁니다.
+  WORD_REQUEST_URL: ""
 };

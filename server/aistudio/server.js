@@ -9,6 +9,11 @@
 //   RATE_LIMIT_PER_MIN           같은 IP의 분당 요청 수 제한 (기본 600, 학교는 IP 하나를 함께 씀)
 //   PORT                         Cloud Run이 정해 준다 (없으면 3000)
 //   MEMORY_STORE=1               시트 대신 메모리에 저장하는 시험 모드 (내 컴퓨터에서 확인할 때만)
+//   (선생님 추가 단어 — 바꾸지 않아도 됨)
+//   MAX_WORDS                    '단어' 탭에 둘 수 있는 줄 수 (기본 200)
+//   MAX_WORDS_PER_SET            한 학기에 더하는 새 단어 수 (기본 30, 그림만 더하는 줄은 세지 않음)
+//   WORD_SAVE_PER_MIN            같은 IP의 단어 저장·지우기 분당 횟수 (기본 20)
+//   WORD_BODY_KB                 단어 API 요청 본문 크기 (기본 64, 단위 KB)
 //
 // API (모든 응답에 Access-Control-Allow-Origin: *)
 //   POST /api/record                         본문: 기록 JSON 문자열 (Content-Type: text/plain)
@@ -17,7 +22,18 @@
 //   GET  /api/rank?game=memory&sem=3-1       { ok:true, list:[{ student, cleared, total }] } (최대 40명)
 // 게임: memory(카드 뒤집기) | jewel(보석 게임) | listen(듣고 쓰기) | speed(스피드 퀴즈).
 //   listen은 놓친 단어, speed는 틀린 단어를 missed에 함께 보낸다.
-//   GET  /api/health                         { ok:true }   (?sheet=1 을 붙이면 시트 연결까지 확인)
+//   GET  /api/health                         { ok:true, features:['words'] }   (?sheet=1 을 붙이면 시트 연결까지 확인)
+//
+// 선생님 추가 단어 (시트 '단어' 탭, 처음 쓸 때 스스로 만든다. 교사 코드는 주소가 아니라 POST 본문으로 받는다)
+//   GET  /api/words                          { ok, words:[{ id, set, en, ko, emoji, img, source, status, updated }], imgv:{ '4-1':'9f2c1a0b' } }
+//                                            '보임' 단어만, 그림 글자는 빼고 그림 버전(img)만
+//   GET  /api/word-images?set=4-1&v=버전      { ok, images:{ 아이디:'data:image/webp;base64,…' } }  ('보임' 단어 그림 묶음, v가 맞으면 1년 캐시)
+//   POST /api/words/list    본문 { code, set }   그 학기의 모든 단어(숨김·그림 포함) + 전체 요약
+//   POST /api/words/save    본문 { code, word }  새로 만들기(id 없음) / 고치기(id 있음, 빠진 칸은 그대로)
+//                                            word.image: 없음(undefined)=그대로, ''=그림 지움, 'data:image/…'=새 그림
+//   POST /api/words/delete  본문 { code, id }    그 줄 비우기
+//   오류: 400 BAD_JSON·BAD_VALUE(field)·BAD_IMAGE·BAD_WORD·DUPLICATE·NO_WORD, 409 FULL(scope 'site'|'set'),
+//         401 BAD_CODE, 429 TOO_MANY, 413 TOO_LARGE
 //
 // 개인정보: 학생은 학년·반·번호(학생 ID)만 받는다. 이름·계정은 받지 않는다.
 //           IP 주소는 빈도 제한에만 메모리에서 잠깐 쓰고 시트·로그에 남기지 않는다.
@@ -46,6 +62,33 @@ const STUDENT_RE = /^([1-6])-(\d{1,2})-(\d{2})$/;
 const GAMES = ['memory', 'jewel', 'listen', 'speed'];
 const MISSED_RE = /^[a-z ,]*$/; // 놓친(듣고 쓰기)·틀린(스피드 퀴즈) 단어: 소문자 영어 단어를 , 로 (최대 200자)
 const SEM_GAMES = ['memory', 'listen', 'speed']; // 학기가 꼭 있어야 하는 게임
+
+// ---- 선생님 추가 단어 ('단어' 탭) ----
+const FEATURES = ['words']; // 교사 화면이 "서버를 다시 배포해야 해요"를 판단하는 데 쓴다
+const WORD_TAB = '단어';
+// 열 순서를 바꾸지 않는다. 새 열은 맨 끝에만 더한다.
+const WORD_HEADER = ['아이디', '학기', '영어', '뜻', '이모지', '그림', '그림출처', '상태', '만든때', '고친때'];
+const WORD_LAST_COL = String.fromCharCode(64 + WORD_HEADER.length); // 'J'
+const envInt = (name, fallback) => (Number(process.env[name]) > 0 ? Math.floor(Number(process.env[name])) : fallback);
+const MAX_WORDS = envInt('MAX_WORDS', 200);                  // '단어' 탭 전체 줄 수
+const MAX_WORDS_PER_SET = envInt('MAX_WORDS_PER_SET', 30);   // 한 학기에 더하는 새 단어 수
+const WORD_SAVE_PER_MIN = envInt('WORD_SAVE_PER_MIN', 20);   // 같은 IP 단어 저장·지우기 분당 횟수
+const WORD_BODY_LIMIT = `${envInt('WORD_BODY_KB', 64)}kb`;   // 단어 API 요청 본문
+const WORD_CACHE_MS = 5 * 60 * 1000; // 시트를 직접 고친 경우를 위해 5분마다 다시 읽는다(저장·지우기 때는 바로 갱신)
+const IMAGE_MAX_CHARS = 45000;       // 시트 칸 한도(5만 자)에서 여유를 뺀 그림 글자 수
+const SET_RE = /^[1-6]-[12]$/;
+const EN_RE = /^[a-z]{2,12}$/;
+const WORD_ID_RE = /^[a-z0-9]{10}$/;
+const STATUS_SHOW = '보임';
+const STATUS_HIDE = '숨김';
+const IMAGE_RE = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/;
+// 짧은 금지어 목록(전부 막을 수는 없다. 최종 확인은 선생님이 한다). 교사 화면 js/services/sheet/words.js에도 같은 목록이 있다.
+const BAN_EN_EXACT = ['fuck', 'fucker', 'fucking', 'shit', 'bitch', 'bastard', 'asshole', 'dick', 'cock', 'pussy', 'cunt',
+  'slut', 'whore', 'porn', 'porno', 'sex', 'sexy', 'nude', 'naked', 'penis', 'vagina', 'boob', 'boobs', 'crap', 'piss',
+  'fag', 'faggot', 'nigger', 'nigga', 'retard', 'damn', 'wtf', 'stfu'];
+const BAN_EN_PART = ['fuck', 'shit', 'bitch', 'cunt', 'porn', 'nigg', 'whore', 'slut', 'faggot'];
+const BAN_KO_PART = ['씨발', '시발', '씨바', '씨빨', 'ㅅㅂ', 'ㅆㅂ', '병신', '븅신', '빙신', 'ㅂㅅ', '개새', '좆', '존나', '졸라',
+  '지랄', '염병', '미친놈', '미친년', '썅', '니미', '느금', '엠창', '닥쳐', '섹스', '야동', '창녀', '개년', '개놈', '애미', '애비'];
 
 // ---------------------------------------------------------------------------
 // 값 다듬기
@@ -159,14 +202,131 @@ function fromRow(row) {
 }
 
 // ---------------------------------------------------------------------------
+// 선생님 추가 단어: 값 다듬기
+// ---------------------------------------------------------------------------
+const cellText = (v) => String(v == null ? '' : v).trim();
+const BAD_CHARS_RE = /[<>\u0000-\u001f\u007f]/; // < > 와 제어 문자는 받지 않는다
+
+// 이모지 0~1개 ('' 또는 그림 글자 하나. 🧑‍🏫처럼 이어 붙은 이모지도 하나로 센다)
+function isOneEmoji(s) {
+  if (s === '') return true;
+  if (s.length > 16 || BAD_CHARS_RE.test(s) || /[A-Za-z0-9가-힣\s]/.test(s)) return false;
+  if (!/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s)) return false;
+  if (typeof Intl === 'object' && typeof Intl.Segmenter === 'function') {
+    return [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length === 1;
+  }
+  return true;
+}
+
+// 그림 글자 검사: data URL 모양, 45,000자 이하, 풀었을 때 첫 바이트가 그 형식과 맞는지
+function isGoodImage(s) {
+  if (typeof s !== 'string' || s.length > IMAGE_MAX_CHARS) return false;
+  const m = IMAGE_RE.exec(s);
+  if (!m || m[2].length % 4 !== 0) return false;
+  const head = Buffer.from(m[2].slice(0, 16), 'base64');
+  if (m[1] === 'png') return head.length >= 8 && head.toString('hex', 0, 8) === '89504e470d0a1a0a';
+  if (m[1] === 'jpeg') return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  return head.length >= 12 && head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP';
+}
+
+function hasBanned(en, texts) {
+  if (en && (BAN_EN_EXACT.includes(en) || BAN_EN_PART.some((w) => en.includes(w)))) return true;
+  return texts.some((t) => {
+    const flat = String(t || '').toLowerCase().replace(/\s+/g, '');
+    if (BAN_KO_PART.some((w) => flat.includes(w)) || BAN_EN_PART.some((w) => flat.includes(w))) return true;
+    return String(t || '').toLowerCase().split(/[^a-z]+/).some((w) => w && BAN_EN_EXACT.includes(w));
+  });
+}
+
+// 들어온 단어(JSON) + 고치기 전 단어 → 깨끗한 단어 | { error, field }
+// 빠진 칸(undefined)은 고치기 전 값을 그대로 쓴다. 새 단어는 빠진 칸을 빈 값으로 본다.
+function cleanWord(input, prev) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'BAD_VALUE', field: 'word' };
+  const pick = (k) => (input[k] === undefined ? (prev ? prev[k] : '') : input[k]);
+  const str = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : null);
+  const set = str(pick('set'));
+  const en = str(pick('en')) === null ? null : str(pick('en')).toLowerCase();
+  const ko = str(pick('ko'));
+  const emoji = str(pick('emoji'));
+  const source = str(pick('source'));
+  const status = str(pick('status')) || (prev ? prev.status : STATUS_SHOW);
+  const image = input.image === undefined ? (prev ? prev.image : '') : input.image;
+  if (set === null || !SET_RE.test(set)) return { error: 'BAD_VALUE', field: 'set' };
+  if (en === null || !EN_RE.test(en)) return { error: 'BAD_VALUE', field: 'en' };
+  if (ko === null || ko.length > 10 || BAD_CHARS_RE.test(ko)) return { error: 'BAD_VALUE', field: 'ko' };
+  if (emoji === null || !isOneEmoji(emoji)) return { error: 'BAD_VALUE', field: 'emoji' };
+  if (source === null || source.length > 60 || BAD_CHARS_RE.test(source)) return { error: 'BAD_VALUE', field: 'source' };
+  if (status !== STATUS_SHOW && status !== STATUS_HIDE) return { error: 'BAD_VALUE', field: 'status' };
+  if (typeof image !== 'string' || (image !== '' && !isGoodImage(image))) return { error: 'BAD_IMAGE', field: 'image' };
+  // 뜻이 빈 줄 = 기본 단어에 그림만 더하는 줄 → 그림이 꼭 있어야 한다
+  if (!ko && !image) return { error: 'BAD_VALUE', field: 'image' };
+  // 새 단어는 그림 또는 이모지 중 하나가 꼭 있어야 한다(카드 뒤집기 그림 카드)
+  if (!image && !emoji) return { error: 'BAD_VALUE', field: 'emoji' };
+  if (image && !source) return { error: 'BAD_VALUE', field: 'source' };
+  if (hasBanned(en, [ko, source])) return { error: 'BAD_WORD', field: 'text' };
+  return { word: { set, en, ko, emoji, image, source, status } };
+}
+
+// 시트 한 줄 → 단어 | null (규칙에 맞지 않는 줄은 쓰지 않는다)
+function wordFromRow(row) {
+  if (!Array.isArray(row)) return null;
+  const id = cellText(row[0]);
+  if (!WORD_ID_RE.test(id)) return null;
+  const image = cellText(row[5]);
+  const status = cellText(row[7]) === STATUS_HIDE ? STATUS_HIDE : STATUS_SHOW;
+  const { word } = cleanWord({
+    set: cellText(row[1]), en: cellText(row[2]), ko: cellText(row[3]), emoji: cellText(row[4]),
+    image: isGoodImage(image) ? image : '', source: cellText(row[6]), status,
+  }, null);
+  if (!word) return null;
+  return { id, ...word, created: toIso(row[8]), updated: toIso(row[9]) };
+}
+
+function wordToRow(w) {
+  return [w.id, w.set, w.en, w.ko, w.emoji, w.image, w.source, w.status,
+    kstText(Date.parse(w.created) || Date.now()), kstText(Date.parse(w.updated) || Date.now())];
+}
+
+const sha8 = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);
+
+// 학생 게임에 나가는 모양 (그림 글자는 빼고 그림 버전만)
+function publicWord(w) {
+  return {
+    id: w.id, set: w.set, en: w.en, ko: w.ko, emoji: w.emoji, img: w.image ? sha8(w.image) : '',
+    source: w.source, status: w.status, updated: w.updated,
+  };
+}
+
+function newWordId(taken) {
+  for (;;) {
+    let id = 'w';
+    for (const b of crypto.randomBytes(9)) id += 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36];
+    if (!taken.has(id)) return id;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 저장소: 구글 시트 (또는 시험용 메모리)
 // ---------------------------------------------------------------------------
 function createMemoryStore() {
   const rows = [];
+  const wordRows = []; // '단어' 탭 2행부터 (지운 줄은 빈 배열)
+  const blankRow = () => WORD_HEADER.map(() => '');
   return {
     kind: 'memory',
     async append(newRows) { rows.push(...newRows.map((r) => r.slice())); },
     async readRows() { return rows.map((r) => r.slice()); },
+    async readWordRows() { return wordRows.map((r) => r.slice()); },
+    // rowNumber: 시트 줄 번호(2부터). 없으면 맨 끝에 더한다.
+    async writeWordRow(rowNumber, row) {
+      if (rowNumber) {
+        while (wordRows.length < rowNumber - 1) wordRows.push(blankRow());
+        wordRows[rowNumber - 2] = row.slice();
+      } else {
+        wordRows.push(row.slice());
+      }
+    },
+    async clearWordRow(rowNumber) { if (wordRows[rowNumber - 2]) wordRows[rowNumber - 2] = []; },
   };
 }
 
@@ -230,6 +390,35 @@ function createSheetStore() {
     return ready;
   }
 
+  // 처음 단어 API를 쓸 때 한 번: '단어' 탭과 머리글이 없으면 만든다. ('기록' 탭은 건드리지 않는다)
+  let wordReady = null;
+  const wordRange = (a1) => `'${WORD_TAB}'!${a1}`;
+  function ensureWordTab() {
+    if (!wordReady) {
+      wordReady = (async () => {
+        const sheets = api();
+        const meta = await sheets.spreadsheets.get({ spreadsheetId: SHEET_ID, fields: 'sheets.properties.title' });
+        const titles = (meta.data.sheets || []).map((s) => s.properties && s.properties.title);
+        if (!titles.includes(WORD_TAB)) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SHEET_ID,
+            requestBody: { requests: [{ addSheet: { properties: { title: WORD_TAB, gridProperties: { frozenRowCount: 1 } } } }] },
+          });
+        }
+        const head = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: wordRange(`A1:${WORD_LAST_COL}1`) });
+        const first = (head.data.values && head.data.values[0]) || [];
+        if (first.length < WORD_HEADER.length) {
+          const from = String.fromCharCode(65 + first.length);
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID, range: wordRange(`${from}1:${WORD_LAST_COL}1`), valueInputOption: 'RAW',
+            requestBody: { values: [WORD_HEADER.slice(first.length)] },
+          });
+        }
+      })().catch((err) => { wordReady = null; throw err; });
+    }
+    return wordReady;
+  }
+
   return {
     kind: 'sheet',
     async append(newRows) {
@@ -247,6 +436,37 @@ function createSheetStore() {
         valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'FORMATTED_STRING',
       });
       return res.data.values || [];
+    },
+
+    // ---- '단어' 탭 (선생님 추가 단어) ----
+    async readWordRows() {
+      await ensureWordTab();
+      const res = await api().spreadsheets.values.get({
+        spreadsheetId: SHEET_ID, range: wordRange(`A2:${WORD_LAST_COL}`),
+        valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'FORMATTED_STRING',
+      });
+      return res.data.values || [];
+    },
+    // rowNumber: 시트 줄 번호(2부터)면 그 줄을 덮어쓰고, 없으면 맨 끝에 한 줄 더한다.
+    async writeWordRow(rowNumber, row) {
+      await ensureWordTab();
+      if (rowNumber) {
+        await api().spreadsheets.values.update({
+          spreadsheetId: SHEET_ID, range: wordRange(`A${rowNumber}:${WORD_LAST_COL}${rowNumber}`), valueInputOption: 'RAW',
+          requestBody: { values: [row] },
+        });
+      } else {
+        await api().spreadsheets.values.append({
+          spreadsheetId: SHEET_ID, range: wordRange(`A:${WORD_LAST_COL}`), valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+          requestBody: { values: [row] },
+        });
+      }
+    },
+    async clearWordRow(rowNumber) {
+      await ensureWordTab();
+      await api().spreadsheets.values.clear({
+        spreadsheetId: SHEET_ID, range: wordRange(`A${rowNumber}:${WORD_LAST_COL}${rowNumber}`),
+      });
     },
   };
 }
@@ -271,22 +491,45 @@ async function getRecords() {
 }
 
 // ---- 쓰기: 들어온 기록을 모아 한 번에 시트에 붙인다 ----
-const waiting = [];   // [{ record, resolve, reject }]
+// 선생님 단어 저장·지우기(job)도 같은 줄을 1.1초 간격으로 거친다(서비스 계정 하나가 쓰기 한도를 함께 쓴다).
+const waiting = [];   // [{ record, resolve, reject }] 또는 [{ job, resolve, reject }]
 let writing = null;
 let lastWrite = 0;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
+function startWriting() {
+  if (!writing) writing = writeLoop().finally(() => { writing = null; });
+}
 function saveRecord(record) {
   return new Promise((resolve, reject) => {
     waiting.push({ record, resolve, reject });
-    if (!writing) writing = writeLoop().finally(() => { writing = null; });
+    startWriting();
+  });
+}
+// job: 시트를 읽고 쓰는 async 함수. 기록 묶음과 섞이지 않게 하나씩 차례로 한다.
+function queueWordJob(job) {
+  return new Promise((resolve, reject) => {
+    waiting.push({ job, resolve, reject });
+    startWriting();
   });
 }
 async function writeLoop() {
   while (waiting.length) {
     const gap = lastWrite + WRITE_GAP_MS - Date.now();
     if (gap > 0) await sleep(gap);
-    const batch = waiting.splice(0, 500);
+    if (waiting[0].job) {
+      const item = waiting.shift();
+      try {
+        item.resolve(await item.job());
+      } catch (err) {
+        item.reject(err);
+      }
+      lastWrite = Date.now();
+      continue;
+    }
+    let n = 0;
+    while (n < waiting.length && n < 500 && !waiting[n].job) n += 1;
+    const batch = waiting.splice(0, n);
     try {
       await store.append(batch.map((b) => toRow(b.record)));
       if (cache) cache.records.push(...batch.map((b) => b.record)); // 방금 쓴 줄은 캐시에도 바로 넣는다
@@ -296,6 +539,117 @@ async function writeLoop() {
     }
     lastWrite = Date.now();
   }
+}
+
+// ---- 선생님 추가 단어: 읽기 캐시 ----
+// '단어' 탭 전체를 한 번 읽어 메모리에 둔다. 저장·지우기 때 바로 다시 만들고, 시트를 직접 고친 경우를 위해 5분마다 다시 읽는다.
+let wordCache = null;   // { at, words, visible, imgv, images }
+let wordReading = null;
+let wordGen = 0;        // 저장·지우기 때마다 1씩 늘어난다(그 사이 끝난 옛 읽기 결과는 버린다)
+
+// 시트 줄들 → { words:[{ ...단어, row }], empty:[빈 줄 번호] }
+function wordsFromRows(rows) {
+  const words = [];
+  const empty = [];
+  const seenIds = new Set();
+  (rows || []).forEach((row, i) => {
+    const rowNumber = i + 2;
+    if (!Array.isArray(row) || row.every((c) => cellText(c) === '')) { empty.push(rowNumber); return; }
+    const w = wordFromRow(row);
+    if (w && !seenIds.has(w.id)) { seenIds.add(w.id); words.push({ ...w, row: rowNumber }); }
+  });
+  return { words, empty };
+}
+
+function buildWordCache(words) {
+  const visible = words.filter((w) => w.status === STATUS_SHOW);
+  const images = {};
+  const imgv = {};
+  for (const w of visible) {
+    if (!w.image) continue;
+    (images[w.set] || (images[w.set] = {}))[w.id] = w.image;
+  }
+  for (const set of Object.keys(images)) {
+    const ids = Object.keys(images[set]).sort();
+    imgv[set] = sha8(ids.map((id) => `${id}:${sha8(images[set][id])}`).join('|'));
+  }
+  wordCache = { at: Date.now(), words, visible: visible.map(publicWord), imgv, images };
+  return wordCache;
+}
+
+// 시트에서 새로 읽는다. 읽는 사이 저장·지우기가 없었을 때만 캐시를 바꾼다(저장·지우기가 만든 더 새 캐시를 덮지 않게).
+async function readWordsFresh() {
+  const gen = wordGen;
+  const { words } = wordsFromRows(await store.readWordRows());
+  if (gen === wordGen) buildWordCache(words);
+  return words;
+}
+
+async function getWordCache() {
+  if (wordCache && Date.now() - wordCache.at < WORD_CACHE_MS) return wordCache;
+  if (!wordReading) {
+    wordReading = readWordsFresh()
+      .then((words) => wordCache || buildWordCache(words))
+      .finally(() => { wordReading = null; });
+  }
+  return wordReading;
+}
+
+function wordFail(status, error, extra) {
+  return Object.assign(new Error(error), { wordStatus: status, wordError: error, extra: extra || {} });
+}
+
+// 저장(새로 만들기·고치기). 쓰기 줄 안에서 시트를 새로 읽어 검사한 뒤 쓴다(동시에 두 번 저장해도 중복이 생기지 않게).
+function saveWord(input) {
+  return queueWordJob(async () => {
+    const { words, empty } = wordsFromRows(await store.readWordRows());
+    const id = typeof input.id === 'string' ? input.id.trim() : '';
+    let prev = null;
+    if (id) {
+      prev = words.find((w) => w.id === id);
+      if (!prev) throw wordFail(400, 'NO_WORD');
+    }
+    const { word, error, field } = cleanWord(input, prev);
+    if (error) throw wordFail(400, error, { field });
+    const others = words.filter((w) => w.id !== id);
+    if (others.some((w) => w.en === word.en)) throw wordFail(400, 'DUPLICATE', { field: 'en' });
+    if (!prev && words.length >= MAX_WORDS) throw wordFail(409, 'FULL', { scope: 'site', max: MAX_WORDS });
+    const isNewWord = Boolean(word.ko); // 뜻이 빈 줄(그림만 더하기)은 학기 단어 수에 세지 않는다
+    const wasCounted = prev && prev.ko && prev.set === word.set;
+    if (isNewWord && !wasCounted && others.filter((w) => w.set === word.set && w.ko).length >= MAX_WORDS_PER_SET) {
+      throw wordFail(409, 'FULL', { scope: 'set', max: MAX_WORDS_PER_SET });
+    }
+    const now = kstIso(Date.now());
+    const saved = {
+      id: prev ? prev.id : newWordId(new Set(words.map((w) => w.id))),
+      ...word,
+      created: prev && prev.created ? prev.created : now,
+      updated: now,
+    };
+    const row = prev ? prev.row : (empty.length ? empty[0] : 0); // 지운 빈 줄이 있으면 그 줄을 다시 쓴다
+    await store.writeWordRow(row, wordToRow(saved));
+    wordGen += 1;
+    buildWordCache([...others, { ...saved, row }].sort((a, b) => (a.row || 1e9) - (b.row || 1e9)));
+    return saved;
+  });
+}
+
+// 지우기: 그 줄을 비운다(이미 없으면 그대로 성공)
+function deleteWord(id) {
+  return queueWordJob(async () => {
+    const { words } = wordsFromRows(await store.readWordRows());
+    const target = words.find((w) => w.id === id);
+    if (!target) return { gone: true };
+    await store.clearWordRow(target.row);
+    wordGen += 1;
+    buildWordCache(words.filter((w) => w.id !== id));
+    return { gone: false };
+  });
+}
+
+// 교사 화면에 보내는 모양 (숨김·그림 포함)
+function teacherWord(w) {
+  return { ...publicWord(w), image: w.image, created: w.created };
 }
 
 // 같은 기록이 두 번 오면(인터넷이 느려 게임이 다시 보낸 경우) 한 번만 적는다
@@ -356,6 +710,7 @@ function clientIp(req) {
 const hits = new Map();     // ip → { start, count }   (메모리에만, 1분 창)
 const badCodes = new Map(); // ip → { start, count }   (메모리에만, 2분 창)
 const perStudent = new Map(); // 학생 ID → { start, count } (메모리에만, 1분 창)
+const wordWrites = new Map(); // ip → { start, count }  단어 저장·지우기 (메모리에만, 1분 창)
 function bump(map, ip, windowMs) {
   const now = Date.now();
   let h = map.get(ip);
@@ -368,12 +723,44 @@ setInterval(() => {
   for (const [ip, h] of hits) if (now - h.start >= 60 * 1000) hits.delete(ip);
   for (const [ip, h] of badCodes) if (now - h.start >= CODE_LOCK_MS) badCodes.delete(ip);
   for (const [id, h] of perStudent) if (now - h.start >= 60 * 1000) perStudent.delete(id);
+  for (const [ip, h] of wordWrites) if (now - h.start >= 60 * 1000) wordWrites.delete(ip);
 }, 60 * 1000).unref();
 
 function sameCode(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
   const hb = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+
+// 단어 API의 교사 코드 확인 (코드는 POST 본문으로 받는다). 기록 API와 같은 잠금(badCodes)을 쓴다.
+// 통과하면 true, 아니면 응답을 보내고 false
+function teacherOk(req, res, code) {
+  const ip = clientIp(req);
+  const fails = badCodes.get(ip);
+  if (fails && fails.count >= 10 && Date.now() - fails.start < CODE_LOCK_MS) {
+    res.status(429).json({ ok: false, error: 'TOO_MANY' });
+    return false;
+  }
+  if (!TEACHER_CODE) {
+    res.status(500).json({ ok: false, error: 'NOT_CONFIGURED' });
+    return false;
+  }
+  const value = typeof code === 'string' ? code.trim() : '';
+  if (!value || !sameCode(value, TEACHER_CODE)) {
+    bump(badCodes, ip, CODE_LOCK_MS);
+    res.status(401).json({ ok: false, error: 'BAD_CODE' });
+    return false;
+  }
+  return true;
+}
+
+// text/plain 본문(JSON 글자) → 객체 | null
+function jsonBody(req) {
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { return null; }
+  }
+  return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
 function errorCode(err) {
@@ -419,10 +806,10 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', async (req, res) => {
-  if (req.query.sheet !== '1') return res.json({ ok: true });
+  if (req.query.sheet !== '1') return res.json({ ok: true, features: FEATURES });
   try {
     const records = await getRecords();
-    return res.json({ ok: true, store: store.kind, rows: records.length });
+    return res.json({ ok: true, features: FEATURES, store: store.kind, rows: records.length });
   } catch (err) {
     logError('health', err);
     return res.status(500).json({ ok: false, error: errorCode(err), message: String(err.message || '') });
@@ -500,6 +887,103 @@ app.get('/api/rank', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// 선생님 추가 단어
+// ---------------------------------------------------------------------------
+// '보임' 단어 목록(그림 글자 빼고) + 학기별 그림 묶음 버전. 교사 코드 없이 열린다(학생 게임이 읽는다).
+app.get('/api/words', async (req, res) => {
+  try {
+    const c = await getWordCache();
+    return res.json({ ok: true, words: c.visible, imgv: c.imgv });
+  } catch (err) {
+    logError('words', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 한 학기의 '보임' 단어 그림 묶음. 주소의 v가 지금 버전과 같으면 브라우저가 1년 동안 다시 받지 않게 한다.
+app.get('/api/word-images', async (req, res) => {
+  const set = String(req.query.set || '');
+  if (!SET_RE.test(set)) return res.status(400).json({ ok: false, error: 'BAD_VALUE' });
+  try {
+    const c = await getWordCache();
+    const v = String(req.query.v || '');
+    if (v && v === c.imgv[set]) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.json({ ok: true, images: c.images[set] || {} });
+  } catch (err) {
+    logError('word-images', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+const wordBody = express.text({ type: () => true, limit: WORD_BODY_LIMIT });
+
+// 교사 화면: 그 학기의 모든 단어(숨김·그림 포함)와 전체 요약. set이 비면 모든 학기.
+app.post('/api/words/list', wordBody, async (req, res) => {
+  const body = jsonBody(req);
+  if (!body) return res.status(400).json({ ok: false, error: 'BAD_JSON' });
+  if (!teacherOk(req, res, body.code)) return undefined;
+  const set = typeof body.set === 'string' ? body.set.trim() : '';
+  if (set && !SET_RE.test(set)) return res.status(400).json({ ok: false, error: 'BAD_VALUE', field: 'set' });
+  try {
+    const words = await readWordsFresh(); // 교사 화면은 늘 시트에서 새로 읽는다(시트를 직접 고친 것도 보이게)
+    return res.json({
+      ok: true,
+      words: words.filter((w) => !set || w.set === set).map(teacherWord),
+      all: words.map((w) => ({ id: w.id, set: w.set, en: w.en, ko: w.ko, status: w.status, img: Boolean(w.image) })),
+      max: MAX_WORDS,
+      perSet: MAX_WORDS_PER_SET,
+    });
+  } catch (err) {
+    logError('words-list', err);
+    return res.status(500).json({ ok: false, error: errorCode(err) });
+  }
+});
+
+// 저장·지우기 공통 입구: 본문 → 빈도 제한 → 교사 코드
+function wordWriteGate(req, res) {
+  const body = jsonBody(req);
+  if (!body) { res.status(400).json({ ok: false, error: 'BAD_JSON' }); return null; }
+  if (bump(wordWrites, clientIp(req), 60 * 1000) > WORD_SAVE_PER_MIN) {
+    res.set('Retry-After', '60');
+    res.status(429).json({ ok: false, error: 'TOO_MANY' });
+    return null;
+  }
+  return teacherOk(req, res, body.code) ? body : null;
+}
+function wordWriteError(res, where, err) {
+  if (err && err.wordError) return res.status(err.wordStatus).json({ ok: false, error: err.wordError, ...err.extra });
+  logError(where, err);
+  return res.status(500).json({ ok: false, error: errorCode(err) });
+}
+
+app.post('/api/words/save', wordBody, async (req, res) => {
+  const body = wordWriteGate(req, res);
+  if (!body) return undefined;
+  if (!body.word || typeof body.word !== 'object' || Array.isArray(body.word)) {
+    return res.status(400).json({ ok: false, error: 'BAD_VALUE', field: 'word' });
+  }
+  try {
+    const saved = await saveWord(body.word);
+    return res.json({ ok: true, word: teacherWord(saved) });
+  } catch (err) {
+    return wordWriteError(res, 'words-save', err);
+  }
+});
+
+app.post('/api/words/delete', wordBody, async (req, res) => {
+  const body = wordWriteGate(req, res);
+  if (!body) return undefined;
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
+  if (!WORD_ID_RE.test(id)) return res.status(400).json({ ok: false, error: 'BAD_VALUE', field: 'id' });
+  try {
+    const out = await deleteWord(id);
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return wordWriteError(res, 'words-delete', err);
+  }
+});
+
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
 
 // 본문이 너무 크거나 망가졌을 때
@@ -517,4 +1001,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf };
+module.exports = { app, cleanRecord, toRow, fromRow, progressOf, rankOf, cleanWord, isGoodImage, wordFromRow };
