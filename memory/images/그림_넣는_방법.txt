@@ -9,16 +9,32 @@
 5. 넣은 뒤에는 게임 화면을 새로고침(F5)하세요.
 6. 확인: 레벨 선택 화면 > "단어·그림 보기"에서 단어마다 "그림 파일 ✔" 또는 "없음"이 표시됩니다.
 
-[권장 그림 규격]
-- 정사각형, 400 x 400 픽셀 정도
-- 흰색 또는 투명 배경, 그림이 가운데 오도록
-- 파일 하나에 300KB 이하 (태블릿에서 빨리 뜹니다)
+[권장 그림 규격] (지금 들어 있는 그림과 같은 규격)
+- 정사각형 200 x 200 픽셀 PNG
+- 흰 바탕(투명 아님), 그림이 가운데 오도록
+- 파일 하나에 60KB 이하 (태블릿에서 빨리 뜹니다)
 
-[필요한 파일 이름 80개]
+[필요한 파일 이름 160개]
+3·4학년 (80개)
 3-1: book pencil eraser ruler bag desk chair classroom teacher student apple banana cat dog ball read write draw run jump
 3-2: mother father sister brother house bedroom kitchen bed table door window clock milk bread cake sit sleep eat drink open
 4-1: bird fish rabbit duck turtle tree flower leaf sun cloud rain snow park bike kite fly swim climb ride sing
 4-2: shirt shoes hat coat socks pants pizza rice egg carrot tomato bus car train boat cook wash wear buy make
+5·6학년 (80개)
+5-1: doctor nurse farmer pilot singer dancer artist police scientist violin math science music art lunch homework piano guitar baseball tennis
+5-2: hospital library restaurant bank church city store town zoo market left right road street bridge map subway taxi airplane walk
+6-1: sunny rainy snowy cloudy windy hot cold spring summer fall winter umbrella sick head nose tooth ear eye exercise water
+6-2: trip beach mountain sea camping ticket movie festival camera present big small tall long fast slow heavy light old young
+
+[5·6학년 그림 (spec.md 17.5)]
+- 5·6학년 80장은 2026-12-04에 모두 넣었습니다(선생님 확인, 비교 단어 10개 포함, ChatGPT로 같은 화풍).
+- 그림을 바꾸거나 새로 넣을 때:
+  - 파일 이름은 소문자 영어 그대로 "영어단어.png" (예: doctor.png)
+  - 위 [권장 그림 규격]을 그대로 지킵니다: 200 x 200 정사각형 PNG, 흰 바탕(투명 아님), 파일 하나에 60KB 이하
+  - 그림 안에 글자·숫자·간판 글씨를 넣지 않습니다(듣고 쓰기에서 답이 그림에 보이면 안 됩니다). 예: TAXI, HOSPITAL, BANK 글씨는 기호로 대신
+  - 선생님이 학기 묶음(20장)을 한 번에 보고 화풍·뜻이 맞는지 확인한 뒤에 넣습니다.
+  - 듣고 쓰기·스피드 퀴즈에서도 그림을 쓰려면 listen 폴더의 images.js 목록에 그 단어를 학기 주석과 함께 더합니다.
+- 그림 파일이 없는 단어: 카드 뒤집기는 이모지를 보여 주고, 듣고 쓰기·스피드 퀴즈는 글자(영어·한글) 문제만 냅니다.
 
 [이모지로는 뜻이 잘 안 보이는 단어 - 그림 파일을 먼저 만들면 좋아요]
 eraser, desk, jump, bedroom, kitchen, table, sit, eat, open, fly, wear, buy, make

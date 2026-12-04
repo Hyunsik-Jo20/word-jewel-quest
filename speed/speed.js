@@ -52,6 +52,15 @@ function buildWords() {
 }
 const setKeys = () => SETS.map((s) => s.key);
 const setOf = (key) => SETS.find((s) => s.key === key) || null;
+// 5단계 함정 단어(listen/similar.js)에서 이 학기 오답 후보 범위(FunEngWords.poolKeys, 그 학기 묶음 + 아래 묶음) 밖 학기의 단어를 뺀다(spec 17.4).
+// 예: 3-1 bag의 함정 big은 6-2 단어라 3·4학년 학기 문제에는 나오지 않는다. 학기 단어가 아닌 함정(cap·cut 등)은 그대로
+function similarFor(sem) {
+  const keys = new Set(FW ? FW.poolKeys(sem) : setKeys());
+  const ok = (w) => { const k = String(w || '').toLowerCase().trim(); return !Object.prototype.hasOwnProperty.call(INFO, k) || keys.has(INFO[k].sem); };
+  const out = {};
+  (BY_SEM[sem] || []).forEach(({ en }) => { if (Array.isArray(SIMILAR[en])) out[en] = SIMILAR[en].filter(ok); });
+  return out;
+}
 const bandName = (band) => String(band).replace('-', '·') + '학년'; // '3-4' → '3·4학년'
 // 다시 그린 단추 무리에서 눌린(aria-pressed="true") 단추에 키보드 초점을 돌려준다(초점이 body로 가지 않게)
 function focusPressed(sel) { const b = document.querySelector(sel + '[aria-pressed="true"]'); if (b) b.focus({ preventScroll: true }); }
@@ -402,7 +411,7 @@ async function startGame(level) {
   arenaMsg('준비!');
   await Promise.all([preloadSem(st.sem), fontsReady()]);
   if (run !== st.run || st.over) return;
-  st.deal = QZ.createDealer({ level, words: BY_SEM[st.sem], hasImg, voice: voiceOk, similar: SIMILAR });
+  st.deal = QZ.createDealer({ level, words: BY_SEM[st.sem], hasImg, voice: voiceOk, similar: similarFor(st.sem) });
   setTimeout(() => {
     if (run !== st.run || st.over) return;
     arenaMsg('');

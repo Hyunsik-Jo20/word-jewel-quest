@@ -73,6 +73,9 @@ function poolOf(sem) {
   (FW ? FW.poolKeys(sem) : setKeys()).forEach((k) => { if (EN_BY_SEM[k]) out[k] = EN_BY_SEM[k]; });
   return out;
 }
+// 비슷한 철자 단어(similar.js)도 같은 범위로 거른다: 3·4학년 학기 문제에 5·6학년 단어(bag → big 등)가 나오지 않게
+const semOfWord = (w) => (Object.prototype.hasOwnProperty.call(INFO, w) ? INFO[w].sem : '');
+const curatedOf = (en, pool) => PICK.keepInPool(SIMILAR[en], pool, semOfWord);
 
 /* ---------- 포털에서 넘겨받는 값: ?nick=4-2-07&practice=1&sfx=0 (이름은 받지 않음) ---------- */
 const QS = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(); } })();
@@ -503,7 +506,7 @@ function makeBunch(entry) {
   let type = entry.type;
   if (type === 'pic' && !canPic(w.en, st.sem, n)) type = 'en';
   let others;
-  if (type === 'en') others = PICK.englishDistractors(w.en, st.sem, st.pool, SIMILAR[w.en], n - 1);
+  if (type === 'en') others = PICK.englishDistractors(w.en, st.sem, st.pool, curatedOf(w.en, st.pool), n - 1);
   else if (type === 'pic') others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1, hasImg);
   else others = PICK.otherWords(w.en, EN_BY_SEM[st.sem], n - 1);
   const options = PICK.shuffle([w.en, ...others]);
@@ -559,8 +562,16 @@ function fitBunch(b) {
     const en = card.querySelector('.lcard__en');
     if (en) {
       const w100 = textW(en.textContent, '600 100px Fredoka, Jua, sans-serif');
+      const one = aw / w100 * 100; // 한 줄로 들어가는 글자 크기
       // 최소 12px: 360~430px 휴대폰(포털 안 iframe 포함)의 4장 뭉치에서 classroom·tomorrow 같은 긴 단어가 잘리지 않게
-      en.style.fontSize = Math.round(clamp(Math.min(aw / w100 * 100, ah * 0.75, 40), 12, 40)) + 'px';
+      en.style.fontSize = Math.round(clamp(Math.min(one, ah * 0.75, 40), 12, 40)) + 'px';
+      // 12px로도 한 줄에 안 들어갈 때만(포털 안 360px 4장 뭉치의 restaurant·homework) 두 줄을 허락한다.
+      // 양 끝이 잘려 "restaurar"처럼 틀린 철자로 보이지 않게. 들어가는 단어는 지금처럼 한 줄(요소에 lang="en"이 있어 하이픈 가능)
+      const wrap = one < 12;
+      en.style.whiteSpace = wrap ? 'normal' : '';
+      en.style.overflowWrap = wrap ? 'anywhere' : '';
+      en.style.hyphens = wrap ? 'auto' : '';
+      en.style.textAlign = wrap ? 'center' : '';
     }
     const ko = card.querySelector('.lcard__ko');
     if (ko) {

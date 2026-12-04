@@ -93,3 +93,14 @@ window.LISTEN_SIMILAR = {
   buy: ['boy', 'guy', 'bay'],
   make: ['take', 'lake', 'bake']
 };
+
+// 소리가 똑같은 단어 짝 (spec 17.4). 듣고 쓰기 영어 뭉치는 답과 짝인 단어를 오답으로 넣지 않는다(listen/pick.js).
+// - 위 목록뿐 아니라 다른 학기 단어에서 오는 오답도 막는다. 예: 5-2 right 문제에 3-1 write가 나오지 않게.
+// - 짝을 더하려면 ['영어', '영어'] 한 줄을 더하세요(소문자 영어).
+window.LISTEN_SOUNDALIKE = [
+  ['right', 'write'],
+  ['road', 'rode'],
+  ['sea', 'see'],
+  ['nose', 'knows'],
+  ['eye', 'i']
+];
