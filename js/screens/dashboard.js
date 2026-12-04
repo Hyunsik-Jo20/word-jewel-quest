@@ -331,7 +331,7 @@ export function view(d, ctx) {
         <p class="range" id="dash-range">${rangeText(d.filters, options, nowMs, data)}</p>
       </div>
       <div class="dash__tools">
-        <a class="btn btn--sm" href="#/words">${icon('i-plus')}<span>단어 관리</span></a>
+        <a class="btn btn--sm" href="#/words">${icon('i-arrow')}<span>단어 목록</span></a>
         <p class="fetched" aria-live="polite">불러온 시각 <b class="num" id="dash-fetched">${formatClock(d.fetchedAt)}</b></p>
         <button class="btn btn--sm" type="button" data-action="refresh"><span class="spin" aria-hidden="true"></span>${icon('i-refresh')}<span class="btn__text">새로고침</span></button>
         <button class="btn btn--sm btn--cobalt" type="button" data-action="csv">${icon('i-download')}<span>CSV 내려받기</span></button>

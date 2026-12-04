@@ -1,68 +1,70 @@
-// 선생님 추가 단어 — 기록 서버의 단어 API 부르기 + 입력 규칙 (spec-teacher-words 3.2, 6장, 11.1)
-// - 서버 주소는 js/lib/records.js(FunEngRecords.url())에서만 얻는다. 체험 모드·사이트 잠금이면 부르지 않는다.
-// - 교사 코드는 로그인 상태(sessionStorage 'funeng.session')에서 꺼내 POST 본문으로 보낸다. 주소에는 싣지 않는다.
+// 단어 요청 — 교사 화면 "단어 목록"(#/words)에서 원본 관리자에게 영어 단어를 보내고, 받은 요청을 본다.
+// - 보내는 곳: config.js의 WORD_REQUEST_URL(원본 기록 서버). 복제한 학교도 이 값을 그대로 두면 원본으로 간다.
+//   RECORD_SITE 잠금은 학생 기록용이라 여기에는 쓰지 않는다(체험 모드에서도 보낼 수 있다).
+// - 보내는 것: 영어 단어·메모·사이트 주소뿐. 학생 정보·교사 코드는 싣지 않는다. 그림은 보내지 않는다.
+// - 받은 요청 보기는 교사 코드가 필요하다. 이 사이트의 기록 서버(RECORD_URL)가 요청 서버와 같을 때만 코드를 보낸다
+//   (복제한 학교의 교사 코드가 원본 서버로 가지 않게).
 // - 본문은 text/plain의 JSON 글자(CORS 사전 요청 없는 단순 요청). 기록 보내기와 같은 방식.
-// - 돌려주는 값은 서버 JSON 그대로({ ok:false, error }도 그대로). 연결 실패는 Error(code 'NETWORK'|'BAD_RESPONSE'|'DISABLED').
-// - 입력 규칙(영어·뜻·이모지·금지어)은 server/aistudio/server.js와 같다. 화면은 미리 알려 주기만 하고, 최종 검사는 서버가 한다.
+// - 돌려주는 값은 서버 JSON 그대로({ ok:false, error }도 그대로). 연결 실패는 Error(code 'NETWORK'|'BAD_RESPONSE'|'DISABLED'|'TOO_LARGE').
+// - 입력 규칙(영어 단어·메모·금지어)은 server/aistudio/server.js와 같다. 화면은 미리 알려 주기만 하고, 최종 검사는 서버가 한다.
 
 import { rec } from './settings.js';
 import { readSession } from './session.js';
 
 const TIMEOUT = 20000; // 서버가 잠들어 있다 깨어날 때(콜드 스타트)를 생각해 넉넉히
+const REQUESTED_KEY = 'funeng.requested'; // 이 기기에서 이미 요청한 영어 단어 (이중 전송 막기)
+const REQUESTED_MAX = 1000;
 
-export const SET_RE = /^[1-6]-[12]$/;
-export const EN_RE = /^[a-z]{2,12}$/;
-export const KO_MAX = 10;
-export const SOURCE_MAX = 60;
+export const WORD_RE = /^[a-z][a-z' -]{0,23}$/;
+export const MAX_WORDS = 20;
+export const NOTE_MAX = 60;
 const BAD_CHARS_RE = /[<>\u0000-\u001f\u007f]/;
 
-// 짧은 금지어 목록 (server.js와 같게. 전부 막을 수는 없고, 최종 확인은 선생님이 한다)
+// 짧은 금지어 목록 (server.js와 같게. 전부 막을 수는 없고, 최종 확인은 원본 관리자가 한다)
 const BAN_EN_EXACT = ['fuck', 'fucker', 'fucking', 'shit', 'bitch', 'bastard', 'asshole', 'dick', 'cock', 'pussy', 'cunt',
   'slut', 'whore', 'porn', 'porno', 'sex', 'sexy', 'nude', 'naked', 'penis', 'vagina', 'boob', 'boobs', 'crap', 'piss',
   'fag', 'faggot', 'nigger', 'nigga', 'retard', 'damn', 'wtf', 'stfu'];
 const BAN_EN_PART = ['fuck', 'shit', 'bitch', 'cunt', 'porn', 'nigg', 'whore', 'slut', 'faggot'];
-const BAN_KO_PART = ['씨발', '시발', '씨바', '씨빨', 'ㅅㅂ', 'ㅆㅂ', '병신', '븅신', '빙신', 'ㅂㅅ', '개새', '좆', '존나', '졸라',
-  '지랄', '염병', '미친놈', '미친년', '썅', '니미', '느금', '엠창', '닥쳐', '섹스', '야동', '창녀', '개년', '개놈', '애미', '애비'];
 
-// 소리가 같은 단어 (듣고 쓰기는 들은 대로 쓰는 게임이라, 같은 학기에 함께 있으면 답을 알 수 없다. listen/similar.js 머리 주석)
-const HOMOPHONES = [
-  ['son', 'sun'], ['flour', 'flower'], ['see', 'sea'], ['meet', 'meat'], ['write', 'right'], ['two', 'too', 'to'],
-  ['hear', 'here'], ['know', 'no'], ['one', 'won'], ['blue', 'blew'], ['pair', 'pear'], ['night', 'knight'],
-  ['week', 'weak'], ['eight', 'ate'], ['road', 'rode'], ['bear', 'bare'], ['hole', 'whole'], ['deer', 'dear'],
-  ['tail', 'tale'], ['sail', 'sale'], ['mail', 'male'], ['wood', 'would'], ['buy', 'by', 'bye'], ['for', 'four'],
-  ['ant', 'aunt'], ['hour', 'our'], ['new', 'knew'], ['not', 'knot'], ['plane', 'plain'], ['rain', 'reign'],
-  ['sew', 'so', 'sow'], ['wait', 'weight'], ['wear', 'where'], ['which', 'witch'], ['peace', 'piece'],
-  ['cent', 'scent', 'sent'], ['flu', 'flew'], ['knows', 'nose'], ['steal', 'steel'], ['whale', 'wail'],
-];
+// ---- 주소 ----
 
-// 그림 출처 고르기 (spec 5.2). 저장할 때는 '종류: 자세히' 한 줄(60자 이하)로 만든다.
-export const SOURCE_KINDS = [
-  { id: 'self', label: '직접 그림', help: '내가 직접 그리거나 찍었어요' },
-  { id: 'ai', label: 'AI 도구', help: 'AI 도구로 만들었어요 (도구 이름)' },
-  { id: 'free', label: '무료 그림', help: '무료 그림 사이트 (주소·라이선스)' },
-  { id: 'etc', label: '기타', help: '기타 (자세히 적기)' },
-];
-
-// ---- 상태 ----
-
-// 'demo': 서버 주소 없음(체험 모드) / 'locked': 사이트 주소가 RECORD_SITE와 달라 잠금 / 'server': 서버를 쓸 수 있음
-export function mode() {
-  const r = rec();
-  if (r.url()) return 'server';
-  return typeof r.locked === 'function' && r.locked() ? 'locked' : 'demo';
+// 끝의 / 와 실수로 붙인 /api 는 지운다. http(s) 주소가 아니면 ''
+function normalizeUrl(value) {
+  let u = String(value ?? '').trim().replace(/^["']|["']$/g, '');
+  u = u.replace(/\/+$/, '').replace(/\/api(\/health)?$/i, '').replace(/\/+$/, '');
+  return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : '';
 }
 
-// 원본에 단어를 제안하는 구글 폼 주소 (config.js WORD_REQUEST_URL, https 주소만. 비면 '')
+// 단어 요청을 받는 원본 서버 주소 (config.js WORD_REQUEST_URL). 비면 '' = 요청 기능 꺼짐
 export function requestUrl() {
   const c = (typeof window !== 'undefined' && window.FUNENG_CONFIG) || {};
-  const u = String(c.WORD_REQUEST_URL ?? '').trim();
-  return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : '';
+  return normalizeUrl(c.WORD_REQUEST_URL);
 }
 
 function teacherCode() {
   const s = readSession();
   return s && s.role === 'teacher' && typeof s.code === 'string' ? s.code : '';
 }
+
+// 받은 요청 보기를 열어도 되는지: 요청 서버 = 이 사이트의 기록 서버이고, 그 서버로 확인한 교사 코드가 있을 때
+export function canSeeRequests() {
+  const base = requestUrl();
+  if (!base || !teacherCode()) return false;
+  return normalizeUrl(rec().url()).toLowerCase() === base.toLowerCase();
+}
+
+// 요청에 적을 이 사이트 주소 (예: 'teacher.github.io/fun-english/'). 서버 규칙에 맞는 글자만, 100자까지
+export function siteText() {
+  try {
+    const loc = window.location;
+    return `${loc.host}${loc.pathname}`.toLowerCase().replace(/index\.html$/, '')
+      .replace(/[^a-z0-9.\-/:_~%]/g, '').slice(0, 100);
+  } catch {
+    return '';
+  }
+}
+
+// ---- 보내기 ----
 
 function fail(code) {
   const err = new Error(code);
@@ -71,7 +73,7 @@ function fail(code) {
 }
 
 async function post(path, payload) {
-  const base = rec().url();
+  const base = requestUrl();
   if (!base) throw fail('DISABLED');
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), TIMEOUT) : 0;
@@ -80,8 +82,9 @@ async function post(path, payload) {
     res = await fetch(base + path, {
       method: 'POST',
       cache: 'no-store',
+      credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...payload, code: teacherCode() }),
+      body: JSON.stringify(payload),
       signal: ctrl ? ctrl.signal : undefined,
     });
   } catch {
@@ -94,74 +97,54 @@ async function post(path, payload) {
   return data;
 }
 
-// 서버가 단어 API를 아는지 (/api/health의 features). { words: true|false }
-async function features() {
-  const data = await rec().get('/api/health', {}, { timeout: TIMEOUT });
-  return { words: Array.isArray(data.features) && data.features.includes('words') };
+// 단어 요청 보내기 → { ok:true, saved:[…], duplicate:[…] } | { ok:false, error, … }
+const send = ({ words, note }) => post('/api/word-requests', { words, note: note || '', site: siteText() });
+
+// 받은 요청 모아 보기 (원본 관리자) → { ok:true, total, words:[…] } | { ok:false, error:'BAD_CODE' … }
+function listRequests() {
+  if (!canSeeRequests()) return Promise.resolve({ ok: false, error: 'BAD_CODE' });
+  return post('/api/word-requests/list', { code: teacherCode() });
 }
 
-const list = (set) => post('/api/words/list', { set: set || '' });
-const save = (word) => post('/api/words/save', { word });
-const remove = (id) => post('/api/words/delete', { id });
+// ---- 이 기기에서 이미 요청한 단어 (localStorage. 못 쓰면 이 화면이 열려 있는 동안만 기억) ----
+
+let memoryRequested = [];
+
+export function readRequested() {
+  try {
+    const raw = window.localStorage.getItem(REQUESTED_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(list)) return new Set(list.filter((w) => typeof w === 'string'));
+  } catch { /* 아래로 */ }
+  return new Set(memoryRequested);
+}
+
+export function addRequested(words) {
+  const all = [...readRequested(), ...words.filter((w) => typeof w === 'string')];
+  const list = [...new Set(all)].slice(-REQUESTED_MAX);
+  memoryRequested = list;
+  try {
+    window.localStorage.setItem(REQUESTED_KEY, JSON.stringify(list));
+  } catch { /* 메모리에만 기억 */ }
+}
 
 // ---- 입력 규칙 ----
 
-// 영어: 앞뒤 빈칸을 지우고 소문자로
-export const cleanEn = (v) => String(v ?? '').trim().toLowerCase();
+// 영어 단어 하나: 앞뒤 빈칸을 지우고, 가운데 빈칸은 한 칸으로, 소문자로
+export const cleanWord = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
-export function isOneEmoji(s) {
-  if (s === '') return true;
-  if (s.length > 16 || BAD_CHARS_RE.test(s) || /[A-Za-z0-9가-힣\s]/.test(s)) return false;
-  if (!/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s)) return false;
-  if (typeof Intl === 'object' && typeof Intl.Segmenter === 'function') {
-    return [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length === 1;
-  }
-  return true;
+export function isBannedWord(word) {
+  return word.split(/[^a-z]+/).some((w) => w && BAN_EN_EXACT.includes(w))
+    || BAN_EN_PART.some((w) => word.replace(/[^a-z]/g, '').includes(w));
 }
 
 export const hasBadChars = (s) => BAD_CHARS_RE.test(String(s ?? ''));
 
-export function hasBanned(en, texts = []) {
-  if (en && (BAN_EN_EXACT.includes(en) || BAN_EN_PART.some((w) => en.includes(w)))) return true;
-  return texts.some((t) => {
-    const flat = String(t || '').toLowerCase().replace(/\s+/g, '');
-    if (BAN_KO_PART.some((w) => flat.includes(w)) || BAN_EN_PART.some((w) => flat.includes(w))) return true;
-    return String(t || '').toLowerCase().split(/[^a-z]+/).some((w) => w && BAN_EN_EXACT.includes(w));
-  });
-}
-
-// 그 단어와 소리가 같은 단어들 (자기 자신 빼고)
-export function homophonesOf(en) {
-  const group = HOMOPHONES.find((g) => g.includes(en));
-  return group ? group.filter((w) => w !== en) : [];
-}
-
-// 출처 고르기 + 자세히 → 저장할 한 줄
-export function sourceText(kindId, detail) {
-  const kind = SOURCE_KINDS.find((k) => k.id === kindId);
-  const d = String(detail ?? '').trim();
-  if (!kind) return d;
-  if (kind.id === 'etc') return d;
-  return d ? `${kind.label}: ${d}` : kind.label;
-}
-
-// 저장된 한 줄 → { kind, detail } (빈 글자면 kind '' = 아직 고르지 않음, 모르는 모양이면 '기타')
-export function parseSource(text) {
-  const s = String(text ?? '').trim();
-  if (!s) return { kind: '', detail: '' };
-  for (const k of SOURCE_KINDS) {
-    if (k.id === 'etc') continue;
-    if (s === k.label) return { kind: k.id, detail: '' };
-    if (s.startsWith(`${k.label}: `)) return { kind: k.id, detail: s.slice(k.label.length + 2) };
-  }
-  return { kind: 'etc', detail: s };
-}
-
 export const words = Object.freeze({
-  mode,
   requestUrl,
-  features,
-  list,
-  save,
-  remove,
+  canSeeRequests,
+  send,
+  listRequests,
+  readRequested,
+  addRequested,
 });

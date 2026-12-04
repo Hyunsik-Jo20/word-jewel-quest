@@ -20,7 +20,7 @@ export const routes = [
   // 게임이 틀리거나 없으면 길을 잃었어요
   { path: '/play/:game', screen: play, role: 'student', params: { game: GAME_IDS } },
   { path: '/dashboard', screen: dashboard, role: 'teacher' },
-  // 우리 반 단어: 선생님 추가 단어·그림 (spec-teacher-words 11.3)
+  // 단어 목록: 교육과정 권장 단어 799개 + 원본에 단어 요청하기 (교사만)
   { path: '/words', screen: words, role: 'teacher' },
 ];
 
